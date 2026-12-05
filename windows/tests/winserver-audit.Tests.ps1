@@ -406,7 +406,7 @@ Describe 'ACL helpers' {
 
 Describe 'Output safety' {
     It 'replaces control characters, including ESC and C1 CSI' {
-        $s = ConvertTo-SafeText ("a`e[31mb`r`nc" + [char]0x9b + 'd')
+        $s = ConvertTo-SafeText ("a$([char]27)[31mb`r`nc" + [char]0x9b + 'd')
         $s | Should -Not -Match '[\x00-\x1f\x7f-\x9f]'
         $s | Should -Be 'a?[31mb  c?d'
     }
@@ -480,16 +480,16 @@ Describe 'Results, exit codes and serialisers' {
         Get-ExitCode $false $true | Should -Be 1
     }
     It 'JSON document has the schema shape and survives hostile host data' {
-        Add-Result 'unquoted-service-paths' (New-Verdict FAIL ("svc`e[2J<x>`"q`"")) "services=a`tb"
+        Add-Result 'unquoted-service-paths' (New-Verdict FAIL ("svc$([char]27)[2J<x>`"q`"")) "services=a`tb"
         Add-Result 'firewall' (New-Verdict PASS 'ok') 'Domain:enabled=True'
         $script:Drift = Compare-Baseline ([ordered]@{ firewall = 'PASS'; 'unquoted-service-paths' = 'FAIL' }) ([ordered]@{ firewall = 'PASS'; 'unquoted-service-paths' = 'PASS' })
-        $doc = Get-JsonDocument 1 '20261205_101010' "host`e" 'base.json' | ConvertFrom-Json
+        $doc = Get-JsonDocument 1 '20261205_101010' "host$([char]27)" 'base.json' | ConvertFrom-Json
         $doc.tool.name | Should -Be 'winserver-audit'
         $doc.hostname | Should -Be 'host?'
         $doc.summary.fail | Should -Be 1
         $doc.exit_code | Should -Be 1
         @($doc.results).Count | Should -Be 2
-        $doc.results[0].message | Should -Not -Match "`e"
+        $doc.results[0].message | Should -Not -Match ([string][char]27)
         @($doc.results[1].cis) | Should -Be @('9')
         @($doc.drift.regressed)[0].id | Should -Be 'unquoted-service-paths'
         $props = @($doc.results[0].PSObject.Properties.Name)
@@ -572,7 +572,13 @@ Describe 'Metadata and source hygiene' {
 Describe 'CLI contract' {
     BeforeAll {
         $script:Exe = (Get-Process -Id $PID).Path
-        function Invoke-Cli { & $script:Exe -NoLogo -NoProfile -NonInteractive -File $script:ScriptPath @args 2>$null; $LASTEXITCODE }
+        function Invoke-Cli {
+            # Windows PowerShell 5.1 turns a child's stderr into error records,
+            # which Pester would count as a failure; only the exit code matters.
+            $ErrorActionPreference = 'Continue'
+            $null = & $script:Exe -NoLogo -NoProfile -NonInteractive -File $script:ScriptPath @args 2>&1
+            $LASTEXITCODE
+        }
     }
     It '-Version, -ListChecks and -Help exit 0' {
         $v = @(& $script:Exe -NoProfile -File $script:ScriptPath -Version)

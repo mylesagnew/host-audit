@@ -1106,7 +1106,7 @@ function Open-ReportFile {
     # 0x2 = CreateFiles on a directory. Users/Everyone being able to create
     # files next to the report could pre-plant a link at the report path.
     if (Test-BroadWriteAce (Get-AceList (Get-Acl -LiteralPath $parent)) 0x2) {
-        throw "refusing to write into a directory where non-administrators can create files: $parent"
+        throw "refusing to write into a directory where non-administrators can create files: $parent (use -Output in an admin-only folder, or -NoReport)"
     }
     # GetFileSystemEntries also lists dangling links, which Test-Path misses.
     if (@([IO.Directory]::GetFileSystemEntries($parent, $leaf)).Count -gt 0) { throw "refusing to overwrite existing output path: $full" }

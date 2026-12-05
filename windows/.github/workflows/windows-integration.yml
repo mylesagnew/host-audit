@@ -37,10 +37,33 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Refuses a report directory that non-admins can write
+        run: |
+          # Native stderr must not become a terminating error under Windows PowerShell 5.1.
+          $ErrorActionPreference = 'Continue'
+          # The runner workspace grants Users CreateFiles: the default report
+          # location must be refused there (exit 2), not silently used.
+          $exe = (Get-Process -Id $PID).Path
+          & $exe -NoProfile -ExecutionPolicy Bypass -File $env:S 2>$null
+          if ($LASTEXITCODE -ne 2) { throw "expected exit 2 in a user-writable directory, got $LASTEXITCODE" }
+
       - name: Default text run writes a protected report
         run: |
+          # Native stderr must not become a terminating error under Windows PowerShell 5.1.
+          $ErrorActionPreference = 'Continue'
           $exe = (Get-Process -Id $PID).Path
-          & $exe -NoProfile -ExecutionPolicy Bypass -File $env:S -NoPublicIp
+          $script = (Resolve-Path $env:S).Path
+          # An admin-only directory, like the scheduled-task example uses.
+          $dir = Join-Path $env:RUNNER_TEMP 'reports'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          $acl = New-Object Security.AccessControl.DirectorySecurity
+          $acl.SetAccessRuleProtection($true, $false)
+          foreach ($sid in 'S-1-5-18', 'S-1-5-32-544') {
+            $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule((New-Object Security.Principal.SecurityIdentifier $sid), 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow')))
+          }
+          Set-Acl -LiteralPath $dir -AclObject $acl
+          Push-Location $dir
+          & $exe -NoProfile -ExecutionPolicy Bypass -File $script -NoPublicIp
           $rc = $LASTEXITCODE
           if ($rc -gt 1) { throw "text run crashed (rc=$rc)" }
           $r = Get-ChildItem winserver-audit-report-*.txt | Select-Object -First 1
@@ -50,11 +73,14 @@ jobs:
           $sids = @($acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) | ForEach-Object { $_.IdentityReference.Value })
           foreach ($bad in 'S-1-1-0', 'S-1-5-11', 'S-1-5-32-545') { if ($sids -contains $bad) { throw "report readable by $bad" } }
           # A second run with the same explicit path must refuse to overwrite.
-          & $exe -NoProfile -ExecutionPolicy Bypass -File $env:S -Output $r.FullName 2>$null
+          & $exe -NoProfile -ExecutionPolicy Bypass -File $script -Output $r.FullName 2>$null
           if ($LASTEXITCODE -ne 2) { throw "expected exit 2 when the report exists, got $LASTEXITCODE" }
+          Pop-Location
 
       - name: Machine outputs are well-formed
         run: |
+          # Native stderr must not become a terminating error under Windows PowerShell 5.1.
+          $ErrorActionPreference = 'Continue'
           $exe = (Get-Process -Id $PID).Path
           function Run($fmt, $out) {
             & $exe -NoProfile -ExecutionPolicy Bypass -File $env:S $fmt -NoReport 2>err.log | Set-Content -Encoding utf8 $out
@@ -75,6 +101,8 @@ jobs:
 
       - name: Remediation dry run changes nothing
         run: |
+          # Native stderr must not become a terminating error under Windows PowerShell 5.1.
+          $ErrorActionPreference = 'Continue'
           $exe = (Get-Process -Id $PID).Path
           $before = Get-Content -Raw out.json | ConvertFrom-Json
           & $exe -NoProfile -ExecutionPolicy Bypass -File $env:S -NoReport -Remediate 2>rem.log | Out-Null
