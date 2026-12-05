@@ -1217,7 +1217,7 @@ function Invoke-CheckPatching {
     Add-Result 'auto-updates' (Get-VerdictAutoUpdate $noAuto $opt $disabled $wsus) "NoAutoUpdate=$noAuto AUOptions=$opt UseWUServer=$wsus wuauserv=$(if ($wu) { $wu.StartMode } else { 'missing' })"
 
     # Pending updates from the local agent cache (Online=$false: no network).
-    $sec = $null; $all = $null; $age = $null; $kbs = @()
+    $sec = $null; $all = $null; $age = $null; $kbs = @(); $wuErr = ''
     try {
         $last = (New-Object -ComObject Microsoft.Update.AutoUpdate).Results.LastSearchSuccessDate
         if ($last -and ([datetime]$last).Year -gt 2000) { $age = [int][math]::Floor(((Get-Date).ToUniversalTime() - ([datetime]$last)).TotalDays) }
@@ -1235,8 +1235,11 @@ function Invoke-CheckPatching {
             foreach ($c in $u.Categories) { if ($secCats -contains "$($c.CategoryID)".ToUpperInvariant()) { $isSec = $true } }
             if ($isSec) { $sec++; foreach ($kb in $u.KBArticleIDs) { $kbs += "KB$kb" } }
         }
-    } catch { $sec = $null; $all = $null }
-    Add-Result 'system-updates' (Get-VerdictPendingUpdate $sec $all $age) ("security=$sec total=$all last_scan_days=$age kbs=" + (($kbs | Select-Object -First 10) -join ','))
+    } catch {
+        $sec = $null; $all = $null
+        $wuErr = ' error=0x{0:X8}' -f $_.Exception.HResult
+    }
+    Add-Result 'system-updates' (Get-VerdictPendingUpdate $sec $all $age) ("security=$sec total=$all last_scan_days=$age kbs=" + (($kbs | Select-Object -First 10) -join ',') + $wuErr)
 
     # Days since the newest installed hotfix.
     $newest = $null; $kb = ''
@@ -1386,8 +1389,9 @@ function Invoke-CheckAuditPolicy {
     $settings = @{}
     if ($Elevated) {
         try {
-            $guids = ($script:RequiredAudit.Keys -join ',')
-            $lines = @(& (Join-Path (Get-System32Path) 'auditpol.exe') /get "/subcategory:$guids" /r 2>$null)
+            # One call for every subcategory; the required ones are picked out by
+            # GUID, so neither names nor list syntax depend on the OS language.
+            $lines = @(& (Join-Path (Get-System32Path) 'auditpol.exe') /get /category:* /r 2>$null)
             if ($LASTEXITCODE -eq 0) { $settings = ConvertFrom-AuditPolCsv $lines }
         } catch { $settings = @{} }
     }
