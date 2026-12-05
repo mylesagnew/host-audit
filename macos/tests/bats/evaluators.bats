@@ -169,3 +169,9 @@ setup() { load_script; }
     [ "$(status_of "$(eval_sudo_nopasswd 2 ' /etc/sudoers.d/ci')")" = WARN ]
     [ "$(status_of "$(eval_sudo_nopasswd 0 '')")" = PASS ]
 }
+
+@test "run_as_label names the sudo user once" {
+    [ "$(run_as_label alice '')" = alice ]
+    [ "$(run_as_label root '')" = root ]
+    [ "$(run_as_label root alice)" = "root (via sudo from alice)" ]
+}

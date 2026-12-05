@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- The "Running as" line no longer prints "root (root)"; under sudo it names
+  the invoking user.
+
+
 ## [0.1.0] - 2026-12-05
 
 ### Added

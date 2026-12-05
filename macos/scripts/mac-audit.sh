@@ -1551,6 +1551,15 @@ list_checks() {
     done
 }
 
+# run_as_label USER SUDO_USER -> "alice", "root" or "root (via sudo from alice)"
+run_as_label() {
+    if [ -n "$2" ] && [ "$2" != "$1" ]; then
+        printf '%s (via sudo from %s)' "$1" "$2"
+    else
+        printf '%s' "$1"
+    fi
+}
+
 # need_arg OPTION REMAINING_COUNT: exit 2 when an option lacks its argument.
 need_arg() {
     [ "$2" -gt 1 ] || {
@@ -1771,7 +1780,7 @@ main() {
     print_info "Memory" "$mem_gb"
     print_info "Uptime" "${days:-unknown} day(s)"
     print_info "Public IP" "$public_ip"
-    print_info "Running as" "$(id -un)$([ "$(id -u)" -eq 0 ] && printf ' (root)')"
+    print_info "Running as" "$(run_as_label "$(id -un)" "${SUDO_USER:-}")"
 
     run_checks
 
