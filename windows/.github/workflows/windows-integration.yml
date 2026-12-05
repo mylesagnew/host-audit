@@ -86,15 +86,16 @@ jobs:
           # Native stderr must not become a terminating error under Windows PowerShell 5.1.
           $ErrorActionPreference = 'Continue'
           $exe = (Get-Process -Id $PID).Path
+          # Quoted: a bare -Json would bind as a parameter name of Run itself.
           function Run($fmt, $out) {
             & $exe -NoProfile -ExecutionPolicy Bypass -File $env:S $fmt -NoReport 2>err.log | Set-Content -Encoding utf8 $out
             if ($LASTEXITCODE -gt 1) { Get-Content err.log; throw "$fmt crashed (rc=$LASTEXITCODE)" }
           }
-          Run -Json out.json
-          Run -Jsonl out.jsonl
-          Run -Sarif out.sarif
-          Run -Markdown out.md
-          Run -Html out.html
+          Run '-Json' 'out.json'
+          Run '-Jsonl' 'out.jsonl'
+          Run '-Sarif' 'out.sarif'
+          Run '-Markdown' 'out.md'
+          Run '-Html' 'out.html'
           $j = Get-Content -Raw out.json | ConvertFrom-Json
           if (@($j.results).Count -lt 30) { throw 'too few results' }
           if ((Get-Content -Raw out.html) -notmatch '^<!doctype html>') { throw 'html not a document' }
