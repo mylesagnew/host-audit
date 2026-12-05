@@ -46,6 +46,8 @@ jobs:
           $exe = (Get-Process -Id $PID).Path
           & $exe -NoProfile -ExecutionPolicy Bypass -File $env:S 2>$null
           if ($LASTEXITCODE -ne 2) { throw "expected exit 2 in a user-writable directory, got $LASTEXITCODE" }
+          # The checks above throw on failure; a child's exit code 1/2 here is expected.
+          exit 0
 
       - name: Default text run writes a protected report
         run: |
@@ -76,6 +78,8 @@ jobs:
           & $exe -NoProfile -ExecutionPolicy Bypass -File $script -Output $r.FullName 2>$null
           if ($LASTEXITCODE -ne 2) { throw "expected exit 2 when the report exists, got $LASTEXITCODE" }
           Pop-Location
+          # The checks above throw on failure; a child's exit code 1/2 here is expected.
+          exit 0
 
       - name: Machine outputs are well-formed
         run: |
@@ -98,6 +102,8 @@ jobs:
           & $exe -NoProfile -ExecutionPolicy Bypass -File $env:S -Json -NoReport -Baseline out.json | Set-Content -Encoding utf8 drift.json
           if ($LASTEXITCODE -gt 1) { throw "baseline run crashed (rc=$LASTEXITCODE)" }
           Get-Content -Raw out.json
+          # The checks above throw on failure; a child's exit code 1/2 here is expected.
+          exit 0
 
       - name: Remediation dry run changes nothing
         run: |
@@ -115,6 +121,8 @@ jobs:
             $a = ($after.results | Where-Object id -eq $id).status
             if ($a -ne $b) { throw "$id changed from $b to $a during a dry run" }
           }
+          # The checks above throw on failure; a child's exit code 1/2 here is expected.
+          exit 0
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
