@@ -88,7 +88,7 @@ checks are NA or reflect domain accounts, and the header says so.
 |----|----------|-----|---------------|--------------------|
 | `security-log` | info | – | Can the Security log be read | PASS: readable / WARN: unreadable or empty |
 | `failed-logins` | medium | – | Event 4625 in the last 24 h (bounded read) | threshold `FAILED_LOGINS_*` (NA: log unreadable) |
-| `audit-policy` | medium | 17 | `auditpol /get /category:* /r`, matched by subcategory GUID | PASS: all required / WARN: missing Success or Failure somewhere / FAIL: a required subcategory not audited at all |
+| `audit-policy` | medium | 17 | `auditpol /backup` CSV, matched by subcategory GUID | PASS: all required / WARN: missing Success or Failure somewhere / FAIL: a required subcategory not audited at all |
 | `powershell-logging` | medium | 18 | `ScriptBlockLogging\EnableScriptBlockLogging` policy | PASS: 1 / WARN: not enabled |
 
 `audit-policy` requires Success+Failure for Credential Validation, Logon and

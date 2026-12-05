@@ -487,7 +487,7 @@ function ConvertFrom-SecEditInf {
 }
 
 # ConvertFrom-AuditPolCsv LINES -> hashtable GUID(upper, braced) -> setting int.
-#   `auditpol /get /r` CSV: Machine Name, Policy Target, Subcategory,
+#   `auditpol /backup` CSV: Machine Name, Policy Target, Subcategory,
 #   Subcategory GUID, Inclusion Setting, Exclusion Setting, Setting Value.
 #   Columns are read by position and the numeric Setting Value is used, so a
 #   localised header or localised "Success and Failure" text does not matter.
@@ -1388,12 +1388,18 @@ function Invoke-CheckAuditPolicy {
     param([bool]$Elevated)
     $settings = @{}
     if ($Elevated) {
+        # `auditpol /backup` writes the effective advanced audit policy as CSV
+        # with a numeric "Setting Value" column (0-3); `/get /r` has only the
+        # localised text. Required subcategories are picked out by GUID.
+        $tmp = Join-Path ([IO.Path]::GetTempPath()) ("wsa-" + [guid]::NewGuid().ToString('N') + '.csv')
         try {
-            # One call for every subcategory; the required ones are picked out by
-            # GUID, so neither names nor list syntax depend on the OS language.
-            $lines = @(& (Join-Path (Get-System32Path) 'auditpol.exe') /get /category:* /r 2>$null)
-            if ($LASTEXITCODE -eq 0) { $settings = ConvertFrom-AuditPolCsv $lines }
-        } catch { $settings = @{} }
+            $null = & (Join-Path (Get-System32Path) 'auditpol.exe') /backup "/file:$tmp" 2>$null
+            if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $tmp)) { $settings = ConvertFrom-AuditPolCsv @(Get-Content -LiteralPath $tmp) }
+        } catch {
+            $settings = @{}
+        } finally {
+            Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
+        }
     }
     $ev = ($script:RequiredAudit.Keys | ForEach-Object { "$($script:RequiredAudit[$_].name -replace ' ', '')=$(if ($settings.ContainsKey($_)) { $settings[$_] } else { '?' })" }) -join ' '
     Add-Result 'audit-policy' (Get-VerdictAuditPolicy $settings $script:RequiredAudit) $ev

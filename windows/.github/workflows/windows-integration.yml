@@ -37,6 +37,16 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Show the audit policy source (diagnostic)
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $f = Join-Path $env:RUNNER_TEMP 'auditpol-backup.csv'
+          & "$env:SystemRoot\System32\auditpol.exe" /backup "/file:$f"
+          "auditpol /backup exit=$LASTEXITCODE"
+          Get-Content $f | Select-Object -First 6
+          Remove-Item $f -ErrorAction SilentlyContinue
+          exit 0
+
       - name: Refuses a report directory that non-admins can write
         run: |
           # Native stderr must not become a terminating error under Windows PowerShell 5.1.
@@ -86,9 +96,15 @@ jobs:
           # Native stderr must not become a terminating error under Windows PowerShell 5.1.
           $ErrorActionPreference = 'Continue'
           $exe = (Get-Process -Id $PID).Path
+          $script = (Resolve-Path $env:S).Path
+          # Outputs (and the baseline read back from them) live in the admin-only
+          # directory: -Baseline correctly refuses a file non-admins can write.
+          $dir = Join-Path $env:RUNNER_TEMP 'reports\out'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Set-Location $dir
           # Quoted: a bare -Json would bind as a parameter name of Run itself.
           function Run($fmt, $out) {
-            & $exe -NoProfile -ExecutionPolicy Bypass -File $env:S $fmt -NoReport 2>err.log | Set-Content -Encoding utf8 $out
+            & $exe -NoProfile -ExecutionPolicy Bypass -File $script $fmt -NoReport 2>err.log | Set-Content -Encoding utf8 $out
             if ($LASTEXITCODE -gt 1) { Get-Content err.log; throw "$fmt crashed (rc=$LASTEXITCODE)" }
           }
           Run '-Json' 'out.json'
@@ -100,7 +116,7 @@ jobs:
           if (@($j.results).Count -lt 30) { throw 'too few results' }
           if ((Get-Content -Raw out.html) -notmatch '^<!doctype html>') { throw 'html not a document' }
           if (Test-Path winserver-audit-report-*.txt) { throw 'report file written despite -NoReport' }
-          & $exe -NoProfile -ExecutionPolicy Bypass -File $env:S -Json -NoReport -Baseline out.json | Set-Content -Encoding utf8 drift.json
+          & $exe -NoProfile -ExecutionPolicy Bypass -File $script -Json -NoReport -Baseline out.json | Set-Content -Encoding utf8 drift.json
           if ($LASTEXITCODE -gt 1) { throw "baseline run crashed (rc=$LASTEXITCODE)" }
           Get-Content -Raw out.json
           # The checks above throw on failure; a child's exit code 1/2 here is expected.
@@ -111,11 +127,13 @@ jobs:
           # Native stderr must not become a terminating error under Windows PowerShell 5.1.
           $ErrorActionPreference = 'Continue'
           $exe = (Get-Process -Id $PID).Path
+          $script = (Resolve-Path $env:S).Path
+          Set-Location (Join-Path $env:RUNNER_TEMP 'reports\out')
           $before = Get-Content -Raw out.json | ConvertFrom-Json
-          & $exe -NoProfile -ExecutionPolicy Bypass -File $env:S -NoReport -Remediate 2>rem.log | Out-Null
+          & $exe -NoProfile -ExecutionPolicy Bypass -File $script -NoReport -Remediate 2>rem.log | Out-Null
           if ($LASTEXITCODE -gt 1) { throw "remediate dry run crashed (rc=$LASTEXITCODE)" }
           if ((Get-Content -Raw rem.log) -notmatch 'DRY-RUN') { throw 'dry run not announced' }
-          & $exe -NoProfile -ExecutionPolicy Bypass -File $env:S -Json -NoReport 2>$null | Set-Content -Encoding utf8 after.json
+          & $exe -NoProfile -ExecutionPolicy Bypass -File $script -Json -NoReport 2>$null | Set-Content -Encoding utf8 after.json
           $after = Get-Content -Raw after.json | ConvertFrom-Json
           foreach ($id in 'smb1', 'wdigest', 'guest-account', 'rdp-nla') {
             $b = ($before.results | Where-Object id -eq $id).status
@@ -134,9 +152,10 @@ jobs:
         run: |
           python -m pip install --quiet "jsonschema==4.23.0"
           python - <<'PY'
-          import json
+          import json, os
           from jsonschema import Draft202012Validator, validators
-          schema = json.load(open("docs/winserver-audit.schema.json"))
+          schema = json.load(open(os.path.join(os.environ["GITHUB_WORKSPACE"], "docs", "winserver-audit.schema.json")))
+          os.chdir(os.path.join(os.environ["RUNNER_TEMP"], "reports", "out"))
           cls = validators.validator_for(schema, default=Draft202012Validator)
           cls.check_schema(schema)
           for f in ("out.json", "drift.json"):

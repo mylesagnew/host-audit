@@ -60,9 +60,9 @@ judge whether it is safe to run.
 - **The script is not Authenticode-signed.** Verify the checksum and
   attestation, then `Unblock-File`. Running with `-ExecutionPolicy Bypass` is
   only as safe as the file you verified.
-- **Temporary secedit export.** `secedit /export` writes the security policy
-  (no secrets: policy values only) to a uniquely named file in the user's temp
-  directory and deletes it immediately.
+- **Temporary policy exports.** `secedit /export` and `auditpol /backup` write
+  the security and audit policy (policy values only, no secrets) to uniquely
+  named files in the user's temp directory, deleted immediately after parsing.
 
 ## Out of scope
 
