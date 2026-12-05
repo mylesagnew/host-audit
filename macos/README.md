@@ -56,7 +56,7 @@ location and scheduling with launchd.
 
 ## Requirements
 
-- macOS 13 or later. CI runs it on GitHub's macOS 14 and 15 runners; it was
+- macOS 13 or later. CI runs it on GitHub's macOS 15 and 26 runners; it was
   developed on macOS 27. Older releases mostly work, but
   `plutil -extract ... raw` is needed for the launch item check.
 - Nothing else: only tools that ship with macOS. `python3` is needed only for

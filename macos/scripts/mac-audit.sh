@@ -1120,7 +1120,7 @@ sshd_get() {
         return
     fi
     for f in /etc/ssh/sshd_config.d/* /etc/ssh/sshd_config; do
-        [ -f "$f" ] && [ -r "$f" ] || continue
+        if [ ! -f "$f" ] || [ ! -r "$f" ]; then continue; fi
         while IFS= read -r line || [ -n "$line" ]; do
             line=${line%%#*}
             k="" v=""
