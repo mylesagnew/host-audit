@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Daily mac-audit run as root at 03:15. Install (see docs/deployment.md):
+    sudo cp com.example.mac-audit.plist /Library/LaunchDaemons/
+    sudo chown root:wheel /Library/LaunchDaemons/com.example.mac-audit.plist
+    sudo chmod 644 /Library/LaunchDaemons/com.example.mac-audit.plist
+    sudo launchctl bootstrap system /Library/LaunchDaemons/com.example.mac-audit.plist
+  Rename the label to your own reverse-DNS prefix before deploying.
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.example.mac-audit</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/bash</string>
+        <string>/usr/local/libexec/mac-audit/run-mac-audit.sh</string>
+    </array>
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Hour</key>
+        <integer>3</integer>
+        <key>Minute</key>
+        <integer>15</integer>
+    </dict>
+    <key>StandardOutPath</key>
+    <string>/dev/null</string>
+    <key>StandardErrorPath</key>
+    <string>/dev/null</string>
+    <key>LowPriorityIO</key>
+    <true/>
+    <key>Nice</key>
+    <integer>10</integer>
+</dict>
+</plist>

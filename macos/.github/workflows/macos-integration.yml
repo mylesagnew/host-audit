@@ -1,0 +1,118 @@
+name: macOS integration
+
+# Unit tests and the real audit on GitHub's macOS runners, run with the stock
+# /bin/bash 3.2 first in PATH. Findings (exit 1) are expected on a CI image;
+# crashes (exit 2+) and malformed output are not.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    name: Audit on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    env:
+      S: scripts/mac-audit.sh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Bats
+        run: brew install bats-core
+
+      - name: Bats under /bin/bash 3.2
+        run: |
+          /bin/bash --version | head -1
+          PATH="/bin:/usr/bin:$PATH" bats tests/bats
+
+      - name: Machine outputs are well-formed (not root)
+        run: |
+          out="$RUNNER_TEMP/out"
+          mkdir -p "$out"
+          for fmt in json jsonl sarif markdown html; do
+            rc=0
+            /bin/bash "$S" "--$fmt" --no-report >"$out/out.$fmt" 2>"$out/err.$fmt" || rc=$?
+            if [ "$rc" -gt 1 ]; then cat "$out/err.$fmt"; echo "::error::--$fmt crashed (rc=$rc)"; exit 1; fi
+          done
+          rc=0
+          /bin/bash "$S" --json --no-report --baseline "$out/out.json" >"$out/drift.json" || rc=$?
+          [ "$rc" -le 1 ] || { echo "::error::baseline run crashed (rc=$rc)"; exit 1; }
+          grep -q '^<!doctype html>' "$out/out.html"
+          cat "$out/out.json"
+
+      - name: Full audit with sudo writes a protected report
+        run: |
+          dir="$RUNNER_TEMP/reports"
+          sudo mkdir -m 700 "$dir"
+          rc=0
+          sudo /bin/bash "$S" --output "$dir/r.txt" || rc=$?
+          [ "$rc" -le 1 ] || { echo "::error::sudo text run crashed (rc=$rc)"; exit 1; }
+          mode=$(sudo stat -f '%Lp' "$dir/r.txt")
+          [ "$mode" = 600 ] || { echo "::error::report mode $mode"; exit 1; }
+          rc=0
+          sudo /bin/bash "$S" --output "$dir/r.txt" 2>/dev/null || rc=$?
+          [ "$rc" -eq 2 ] || { echo "::error::expected exit 2 when the report exists, got $rc"; exit 1; }
+          rc=0
+          # shellcheck disable=SC2024 # the runner user owns this output on purpose
+          sudo /bin/bash "$S" --json --no-report >"$RUNNER_TEMP/out/root.json" || rc=$?
+          [ "$rc" -le 1 ] || { echo "::error::sudo json run crashed (rc=$rc)"; exit 1; }
+
+      - name: Remediation dry run changes nothing
+        run: |
+          out="$RUNNER_TEMP/out"
+          rc=0
+          sudo /bin/bash "$S" --no-report --remediate >/dev/null 2>"$out/rem.log" || rc=$?
+          [ "$rc" -le 1 ] || { echo "::error::dry run crashed (rc=$rc)"; exit 1; }
+          grep -q DRY-RUN "$out/rem.log"
+          # shellcheck disable=SC2024 # the runner user owns this output on purpose
+          sudo /bin/bash "$S" --json --no-report >"$out/after.json" 2>/dev/null || true
+          python3 - "$out/root.json" "$out/after.json" <<'PY'
+          import json, sys
+          b, a = (json.load(open(f)) for f in sys.argv[1:3])
+          st = lambda j: {r["id"]: r["status"] for r in j["results"]}
+          for i in ("firewall", "gatekeeper", "guest-account", "auto-login"):
+              assert st(b)[i] == st(a)[i], f"{i} changed during a dry run"
+          print("dry run: no change")
+          PY
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Validate against the published schema
+        run: |
+          python -m pip install --quiet "jsonschema==4.23.0"
+          python - <<'PY'
+          import json, os
+          from jsonschema import Draft202012Validator, validators
+          schema = json.load(open(os.path.join(os.environ["GITHUB_WORKSPACE"], "docs", "mac-audit.schema.json")))
+          os.chdir(os.path.join(os.environ["RUNNER_TEMP"], "out"))
+          cls = validators.validator_for(schema, default=Draft202012Validator)
+          cls.check_schema(schema)
+          for f in ("out.json", "drift.json", "root.json"):
+              cls(schema).validate(json.load(open(f)))
+              print(f"{f}: valid")
+          lines = [json.loads(l) for l in open("out.jsonl") if l.strip()]
+          assert lines and all("id" in l and "hostname" in l for l in lines)
+          sarif = json.load(open("out.sarif"))
+          assert sarif["version"] == "2.1.0" and sarif["runs"][0]["results"]
+          drift = json.load(open("drift.json"))["drift"]
+          assert drift["new"] == [] and drift["removed"] == [], drift
+          print("jsonl, sarif, drift: ok")
+          PY
