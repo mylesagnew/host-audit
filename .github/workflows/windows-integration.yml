@@ -1,4 +1,4 @@
-name: Windows Server integration
+name: Windows Server - integration
 
 # Runs the real audit on GitHub's Windows Server runners (elevated by default)
 # under both Windows PowerShell 5.1 and PowerShell 7, and checks the output
@@ -7,7 +7,15 @@ name: Windows Server integration
 on:
   push:
     branches: [main]
+    paths:
+      - "windows/**"
+      - "shared/**"
+      - ".github/workflows/windows-*.yml"
   pull_request:
+    paths:
+      - "windows/**"
+      - "shared/**"
+      - ".github/workflows/windows-*.yml"
   workflow_dispatch:
 
 permissions:
@@ -30,6 +38,7 @@ jobs:
     defaults:
       run:
         shell: ${{ matrix.shell }}
+        working-directory: windows
     env:
       S: scripts/winserver-audit.ps1
     steps:
@@ -122,6 +131,27 @@ jobs:
           # The checks above throw on failure; a child's exit code 1/2 here is expected.
           exit 0
 
+      - name: GNU-style options give the same result set
+        run: |
+          # Native stderr must not become a terminating error under Windows PowerShell 5.1.
+          $ErrorActionPreference = 'Continue'
+          $exe = (Get-Process -Id $PID).Path
+          $script = (Resolve-Path $env:S).Path
+          Set-Location (Join-Path $env:RUNNER_TEMP 'reportsout')
+          # The same long options as the Linux and macOS auditors, under -File ...
+          & $exe -NoProfile -ExecutionPolicy Bypass -File $script --json --no-report --ignore=rdp-port 2>$null | Set-Content -Encoding utf8 gnu.json
+          if ($LASTEXITCODE -gt 1) { throw "--json crashed (rc=$LASTEXITCODE)" }
+          $a = @((Get-Content -Raw out.json | ConvertFrom-Json).results | ForEach-Object { $_.id }) -join ','
+          $g = Get-Content -Raw gnu.json | ConvertFrom-Json
+          if ((@($g.results | ForEach-Object { $_.id }) -join ',') -ne $a) { throw '--json returned a different check set' }
+          if (-not ($g.results | Where-Object id -eq 'rdp-port').ignored) { throw '--ignore=rdp-port was not applied' }
+          # ... and from a PowerShell prompt, where every token binds positionally.
+          $p = $script.Replace("'", "''")
+          & $exe -NoProfile -ExecutionPolicy Bypass -Command "& '$p' --fail-on not-a-check --no-report; exit `$LASTEXITCODE" 2>$null | Out-Null
+          if ($LASTEXITCODE -ne 2) { throw "expected exit 2 for an unknown --fail-on id, got $LASTEXITCODE" }
+          # The checks above throw on failure; a child's exit code 1/2 here is expected.
+          exit 0
+
       - name: Remediation dry run changes nothing
         run: |
           # Native stderr must not become a terminating error under Windows PowerShell 5.1.
@@ -147,25 +177,13 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Validate against the published schema
+      - name: Validate against the shared schema
         shell: bash
+        working-directory: .
         run: |
+          set -euo pipefail
           python -m pip install --quiet "jsonschema==4.23.0"
-          python - <<'PY'
-          import json, os
-          from jsonschema import Draft202012Validator, validators
-          schema = json.load(open(os.path.join(os.environ["GITHUB_WORKSPACE"], "docs", "winserver-audit.schema.json")))
-          os.chdir(os.path.join(os.environ["RUNNER_TEMP"], "reports", "out"))
-          cls = validators.validator_for(schema, default=Draft202012Validator)
-          cls.check_schema(schema)
-          for f in ("out.json", "drift.json"):
-              cls(schema).validate(json.load(open(f, encoding="utf-8-sig")))
-              print(f"{f}: valid")
-          lines = [json.loads(l) for l in open("out.jsonl", encoding="utf-8-sig") if l.strip()]
-          assert lines and all("id" in l and "hostname" in l for l in lines)
-          sarif = json.load(open("out.sarif", encoding="utf-8-sig"))
-          assert sarif["version"] == "2.1.0" and sarif["runs"][0]["results"]
-          drift = json.load(open("drift.json", encoding="utf-8-sig"))["drift"]
-          assert drift["new"] == [] and drift["removed"] == [], drift
-          print("jsonl, sarif, drift: ok")
-          PY
+          o="$RUNNER_TEMP/reports/out"
+          python shared/tools/validate-output.py --expect-tool winserver-audit --min-results 30 \
+            --json "$o/out.json" "$o/drift.json" "$o/gnu.json" --jsonl "$o/out.jsonl" --sarif "$o/out.sarif" \
+            --drift "$o/drift.json"

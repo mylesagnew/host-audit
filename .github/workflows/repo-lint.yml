@@ -1,0 +1,66 @@
+name: Repository lint
+
+# Checks that belong to the whole repository rather than one platform:
+# every workflow (actionlint), the shared schema and the shared validator.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  actionlint:
+    name: actionlint (workflow lint)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      ACTIONLINT_VERSION: 1.7.12
+      ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install actionlint (checksum-verified)
+        run: |
+          curl -fsSL -o /tmp/actionlint.tar.gz \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          echo "${ACTIONLINT_SHA256}  /tmp/actionlint.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/actionlint.tar.gz -C /tmp actionlint
+          install -m 0755 /tmp/actionlint /usr/local/bin/actionlint
+          actionlint --version
+
+      - name: Run actionlint
+        run: actionlint -color
+
+  shared:
+    name: Shared schema and validator
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the JSON Schema validator (pinned)
+        run: python3 -m pip install --user --quiet "jsonschema==4.23.0"
+
+      - name: Schema is a valid draft 2020-12 schema; validator compiles
+        run: |
+          set -euo pipefail
+          python3 -m py_compile shared/tools/validate-output.py
+          python3 - <<'PY'
+          import json
+          from jsonschema import Draft202012Validator, validators
+          schema = json.load(open("shared/schema/host-audit.schema.json"))
+          validators.validator_for(schema, default=Draft202012Validator).check_schema(schema)
+          print("shared/schema/host-audit.schema.json: valid schema")
+          PY

@@ -1,9 +1,19 @@
 name: Release
 
+# One workflow for all three auditors. Each platform is versioned on its own
+# and released from a prefixed tag:
+#   linux-vX.Y.Z    -> vps-audit.sh        (linux/)
+#   windows-vX.Y.Z  -> winserver-audit.ps1 (windows/)
+#   macos-vX.Y.Z    -> mac-audit.sh        (macos/)
+# Each release ships the single script plus SHA256SUMS, both with a Sigstore
+# build-provenance attestation.
+
 on:
   push:
     tags:
-      - "v*"
+      - "linux-v*"
+      - "windows-v*"
+      - "macos-v*"
 
 # Least privilege at the top level; the release job elevates only what it needs.
 permissions:
@@ -11,7 +21,7 @@ permissions:
 
 jobs:
   release:
-    name: Publish release artifacts
+    name: Publish ${{ github.ref_name }}
     runs-on: ubuntu-24.04
     # Protected deployment environment: configure required reviewers / allowed
     # tags on this environment in the repo settings to gate who can publish.
@@ -25,66 +35,120 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Resolve platform from the tag
+        id: p
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          case "$tag" in
+            linux-v*)   dir=linux;   script=scripts/vps-audit.sh;        artifact=vps-audit.sh;        label=Linux ;;
+            windows-v*) dir=windows; script=scripts/winserver-audit.ps1; artifact=winserver-audit.ps1; label="Windows Server" ;;
+            macos-v*)   dir=macos;   script=scripts/mac-audit.sh;        artifact=mac-audit.sh;        label=macOS ;;
+            *) echo "::error::unsupported tag $tag"; exit 1 ;;
+          esac
+          version="${tag#*-v}"
+          {
+            echo "dir=$dir"
+            echo "script=$script"
+            echo "artifact=$artifact"
+            echo "label=$label"
+            echo "version=$version"
+          } >> "$GITHUB_OUTPUT"
+
       # Refuse to publish an artifact whose --version/JSON tool.version would
       # disagree with its tag, or a release with no changelog entry.
       - name: Pre-flight checks (syntax, version, changelog)
+        working-directory: ${{ steps.p.outputs.dir }}
+        env:
+          DIR: ${{ steps.p.outputs.dir }}
+          SCRIPT: ${{ steps.p.outputs.script }}
+          VERSION: ${{ steps.p.outputs.version }}
         run: |
           set -euo pipefail
-          bash -n scripts/vps-audit.sh
-          tag="${GITHUB_REF_NAME#v}"
-          script_ver=$(sed -n 's/^VPS_AUDIT_VERSION="\(.*\)"$/\1/p' scripts/vps-audit.sh)
-          if [ "$tag" != "$script_ver" ]; then
-            echo "::error::tag v${tag} does not match VPS_AUDIT_VERSION=${script_ver}"
+          case "$DIR" in
+            linux)
+              bash -n "$SCRIPT"
+              script_ver=$(sed -n 's/^VPS_AUDIT_VERSION="\(.*\)"$/\1/p' "$SCRIPT") ;;
+            macos)
+              bash -n "$SCRIPT"
+              script_ver=$(sed -n 's/^MAC_AUDIT_VERSION="\(.*\)"$/\1/p' "$SCRIPT") ;;
+            windows)
+              script_ver=$(sed -n "s/^\$script:WA_VERSION = '\(.*\)'\r\{0,1\}$/\1/p" "$SCRIPT")
+              if LC_ALL=C grep -q '[^ -~[:space:]]' "$SCRIPT"; then
+                echo "::error::script contains non-ASCII bytes (breaks Windows PowerShell 5.1)"; exit 1
+              fi ;;
+          esac
+          if [ "$VERSION" != "$script_ver" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} does not match script version ${script_ver}"
             exit 1
           fi
-          grep -q "^## \[${tag}\]" CHANGELOG.md || {
-            echo "::error::CHANGELOG.md has no '## [${tag}]' section"
+          grep -q "^## \[${VERSION}\]" CHANGELOG.md || {
+            echo "::error::${DIR}/CHANGELOG.md has no '## [${VERSION}]' section"
             exit 1
           }
 
       - name: Stage release artifacts
+        env:
+          DIR: ${{ steps.p.outputs.dir }}
+          SCRIPT: ${{ steps.p.outputs.script }}
+          ARTIFACT: ${{ steps.p.outputs.artifact }}
         run: |
+          set -euo pipefail
           mkdir -p dist
-          # Publish the script at the top level of the release for a simple
-          # download URL: releases/download/<tag>/vps-audit.sh
-          cp scripts/vps-audit.sh dist/vps-audit.sh
-          # Stamp the real commit into the released artifact so `--json` output
+          # Published at the top level of the release for a simple download URL:
+          # releases/download/<tag>/<artifact>
+          cp "$DIR/$SCRIPT" "dist/$ARTIFACT"
+          # Stamp the real commit into the released artifact so JSON output
           # (tool.commit) is traceable to the exact source.
-          sed -i "s/^VPS_AUDIT_COMMIT=.*/VPS_AUDIT_COMMIT=\"${GITHUB_SHA}\"/" dist/vps-audit.sh
+          case "$DIR" in
+            linux) sed -i "s/^VPS_AUDIT_COMMIT=.*/VPS_AUDIT_COMMIT=\"${GITHUB_SHA}\"/" "dist/$ARTIFACT" ;;
+            macos) sed -i "s/^MAC_AUDIT_COMMIT=.*/MAC_AUDIT_COMMIT=\"${GITHUB_SHA}\"/" "dist/$ARTIFACT" ;;
+            windows) sed -i "s/^\$script:WA_COMMIT = .*/\$script:WA_COMMIT = '${GITHUB_SHA}'/" "dist/$ARTIFACT" ;;
+          esac
+          grep -q "${GITHUB_SHA}" "dist/$ARTIFACT" || { echo "::error::commit stamp missing"; exit 1; }
           cd dist
-          sha256sum vps-audit.sh > SHA256SUMS
+          sha256sum "$ARTIFACT" > SHA256SUMS
           cat SHA256SUMS
 
       # Signed build-provenance attestation (keyless, via Sigstore). Both the
       # script AND the SHA256SUMS manifest are attested, so the checksum file is
       # itself signed. Verify with:
-      #   gh attestation verify vps-audit.sh   --repo mylesagnew/vps-audit
-      #   gh attestation verify SHA256SUMS      --repo mylesagnew/vps-audit
+      #   gh attestation verify <artifact>  --repo mylesagnew/host-audit
+      #   gh attestation verify SHA256SUMS   --repo mylesagnew/host-audit
       - name: Attest build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
-            dist/vps-audit.sh
+            dist/${{ steps.p.outputs.artifact }}
             dist/SHA256SUMS
 
       - name: Extract changelog section for this tag
+        env:
+          DIR: ${{ steps.p.outputs.dir }}
+          VERSION: ${{ steps.p.outputs.version }}
         run: |
-          tag="${GITHUB_REF_NAME#v}"
           # Print the body between "## [<version>]" and the next "## [" heading.
-          awk -v ver="$tag" '
+          awk -v ver="$VERSION" '
             $0 ~ "^## \\[" ver "\\]" {inblock=1; next}
             inblock && /^## \[/ {exit}
             inblock {print}
-          ' CHANGELOG.md > dist/RELEASE_NOTES.md
-          if [ ! -s dist/RELEASE_NOTES.md ]; then
-            echo "Release ${GITHUB_REF_NAME}" > dist/RELEASE_NOTES.md
-          fi
+          ' "$DIR/CHANGELOG.md" > dist/RELEASE_NOTES.md
+          [ -s dist/RELEASE_NOTES.md ] || echo "Release ${GITHUB_REF_NAME}" > dist/RELEASE_NOTES.md
 
+      # The repository's "Latest" release stays on the Linux auditor (the
+      # reference implementation); per-platform badges filter by tag prefix.
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
+          DIR: ${{ steps.p.outputs.dir }}
+          ARTIFACT: ${{ steps.p.outputs.artifact }}
+          LABEL: ${{ steps.p.outputs.label }}
+          VERSION: ${{ steps.p.outputs.version }}
         run: |
+          latest=false
+          [ "$DIR" = linux ] && latest=true
           gh release create "${GITHUB_REF_NAME}" \
-            --title "${GITHUB_REF_NAME}" \
+            --title "${ARTIFACT%.*} ${VERSION} (${LABEL})" \
             --notes-file dist/RELEASE_NOTES.md \
-            dist/vps-audit.sh dist/SHA256SUMS
+            --latest="$latest" \
+            "dist/$ARTIFACT" dist/SHA256SUMS

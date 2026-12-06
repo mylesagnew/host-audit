@@ -1,9 +1,17 @@
-name: Lint
+name: Linux - lint and tests
 
 on:
   push:
     branches: [main]
+    paths:
+      - "linux/**"
+      - "shared/**"
+      - ".github/workflows/linux-*.yml"
   pull_request:
+    paths:
+      - "linux/**"
+      - "shared/**"
+      - ".github/workflows/linux-*.yml"
   workflow_dispatch:
 
 permissions:
@@ -16,6 +24,10 @@ concurrency:
 
 env:
   SCRIPT: scripts/vps-audit.sh
+
+defaults:
+  run:
+    working-directory: linux
 
 jobs:
   shellcheck:
@@ -31,7 +43,7 @@ jobs:
         uses: ludeeus/action-shellcheck@00cae500b08a931fb5698e11e79bfbd38e612a38 # 2.0.0
         with:
           severity: style
-          scandir: scripts
+          scandir: linux/scripts
 
       # Tests are linted at warning level. SC1090 (dynamic `source`) and SC2034
       # (globals set for the sourced script) are inherent to the Bats pattern.
@@ -60,30 +72,6 @@ jobs:
 
       - name: Check formatting (4-space indent, matches existing style)
         run: shfmt -d -i 4 -ci -bn "$SCRIPT"
-
-  actionlint:
-    name: actionlint (workflow lint)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    env:
-      ACTIONLINT_VERSION: 1.7.12
-      ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Install actionlint (checksum-verified)
-        run: |
-          curl -fsSL -o /tmp/actionlint.tar.gz \
-            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
-          echo "${ACTIONLINT_SHA256}  /tmp/actionlint.tar.gz" | sha256sum -c -
-          tar -xzf /tmp/actionlint.tar.gz -C /tmp actionlint
-          install -m 0755 /tmp/actionlint /usr/local/bin/actionlint
-          actionlint --version
-
-      - name: Run actionlint
-        run: actionlint -color
 
   bats:
     name: Bats tests
@@ -133,7 +121,7 @@ jobs:
       - name: Install the JSON Schema validator (pinned)
         run: python3 -m pip install --user --quiet "jsonschema==4.23.0"
 
-      - name: Machine outputs are well-formed and match the published schema
+      - name: Machine outputs are well-formed and match the shared schema
         run: |
           set -euo pipefail
           run() { bash "$SCRIPT" --no-report --no-public-ip "$@" 2>/dev/null || [ $? -le 1 ]; }
@@ -141,29 +129,9 @@ jobs:
           run --jsonl > out.jsonl
           run --sarif > out.sarif
           run --json --baseline out.json > drift.json
-          python3 - <<'PY'
-          import json
-          from jsonschema import Draft202012Validator, validators
-
-          schema = json.load(open("docs/vps-audit.schema.json"))
-          cls = validators.validator_for(schema, default=Draft202012Validator)
-          cls.check_schema(schema)
-          for f in ("out.json", "drift.json"):
-              cls(schema).validate(json.load(open(f)))
-              print(f"{f}: valid against docs/vps-audit.schema.json")
-
-          lines = [json.loads(l) for l in open("out.jsonl") if l.strip()]
-          assert lines and all("id" in l and "hostname" in l for l in lines)
-          print(f"out.jsonl: {len(lines)} valid objects")
-
-          sarif = json.load(open("out.sarif"))
-          assert sarif["version"] == "2.1.0" and sarif["runs"][0]["results"]
-          print("out.sarif: valid SARIF 2.1.0 envelope")
-
-          drift = json.load(open("drift.json"))["drift"]
-          assert drift["regressed"] == [], drift
-          print("drift.json: self-compare shows no regressions")
-          PY
+          python3 ../shared/tools/validate-output.py --expect-tool vps-audit \
+            --json out.json drift.json --jsonl out.jsonl --sarif out.sarif \
+            --drift drift.json --no-regressions
 
       - name: --no-report writes no report file
         run: |

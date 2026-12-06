@@ -1,4 +1,4 @@
-name: macOS integration
+name: macOS - integration
 
 # Unit tests and the real audit on GitHub's macOS runners, run with the stock
 # /bin/bash 3.2 first in PATH. Findings (exit 1) are expected on a CI image;
@@ -7,7 +7,15 @@ name: macOS integration
 on:
   push:
     branches: [main]
+    paths:
+      - "macos/**"
+      - "shared/**"
+      - ".github/workflows/macos-*.yml"
   pull_request:
+    paths:
+      - "macos/**"
+      - "shared/**"
+      - ".github/workflows/macos-*.yml"
   workflow_dispatch:
 
 permissions:
@@ -16,6 +24,10 @@ permissions:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: macos
 
 jobs:
   audit:
@@ -95,24 +107,12 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Validate against the published schema
+      - name: Validate against the shared schema
+        working-directory: .
         run: |
+          set -euo pipefail
           python -m pip install --quiet "jsonschema==4.23.0"
-          python - <<'PY'
-          import json, os
-          from jsonschema import Draft202012Validator, validators
-          schema = json.load(open(os.path.join(os.environ["GITHUB_WORKSPACE"], "docs", "mac-audit.schema.json")))
-          os.chdir(os.path.join(os.environ["RUNNER_TEMP"], "out"))
-          cls = validators.validator_for(schema, default=Draft202012Validator)
-          cls.check_schema(schema)
-          for f in ("out.json", "drift.json", "root.json"):
-              cls(schema).validate(json.load(open(f)))
-              print(f"{f}: valid")
-          lines = [json.loads(l) for l in open("out.jsonl") if l.strip()]
-          assert lines and all("id" in l and "hostname" in l for l in lines)
-          sarif = json.load(open("out.sarif"))
-          assert sarif["version"] == "2.1.0" and sarif["runs"][0]["results"]
-          drift = json.load(open("drift.json"))["drift"]
-          assert drift["new"] == [] and drift["removed"] == [], drift
-          print("jsonl, sarif, drift: ok")
-          PY
+          o="$RUNNER_TEMP/out"
+          python shared/tools/validate-output.py --expect-tool mac-audit \
+            --json "$o/out.json" "$o/drift.json" "$o/root.json" --jsonl "$o/out.jsonl" --sarif "$o/out.sarif" \
+            --drift "$o/drift.json"

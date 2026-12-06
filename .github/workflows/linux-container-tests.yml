@@ -1,9 +1,15 @@
-name: Container tests
+name: Linux - container tests
 
 on:
   push:
     branches: [main]
+    paths:
+      - "linux/**"
+      - ".github/workflows/linux-*.yml"
   pull_request:
+    paths:
+      - "linux/**"
+      - ".github/workflows/linux-*.yml"
   workflow_dispatch:
 
 permissions:
@@ -12,6 +18,10 @@ permissions:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: linux
 
 jobs:
   distro-matrix:

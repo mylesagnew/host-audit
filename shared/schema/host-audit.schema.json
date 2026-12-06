@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/mylesagnew/vps-audit/blob/main/docs/vps-audit.schema.json",
-  "title": "VPS Audit JSON output",
-  "description": "Schema for the JSON emitted by vps-audit.sh --json",
+  "$id": "https://github.com/mylesagnew/host-audit/blob/main/shared/schema/host-audit.schema.json",
+  "title": "host-audit JSON output",
+  "description": "Schema for the JSON emitted by every host-audit auditor: vps-audit.sh --json (Linux), winserver-audit.ps1 -Json / --json (Windows Server) and mac-audit.sh --json (macOS). tool.name tells them apart.",
   "type": "object",
   "additionalProperties": false,
   "required": ["tool", "timestamp", "hostname", "summary", "exit_code", "results"],
@@ -106,11 +106,11 @@
           "cis": {
             "type": "array",
             "items": { "type": "string" },
-            "description": "Indicative CIS Distribution Independent Linux Benchmark control references (may be empty)"
+            "description": "Indicative CIS Benchmark references for the platform (Distribution Independent Linux, Microsoft Windows Server or Apple macOS); may be empty"
           },
           "evidence": {
             "type": "string",
-            "description": "Concrete observed value backing the result (e.g. 'PermitRootLogin=yes'); may be empty"
+            "description": "Concrete observed value backing the result (e.g. 'PermitRootLogin=yes', 'UserAuthentication=0'); may be empty"
           },
           "ignored": {
             "type": "boolean",
