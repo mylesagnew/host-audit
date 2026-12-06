@@ -78,7 +78,7 @@ checks are NA or reflect domain accounts, and the header says so.
 
 | id | Severity | CIS | What it reads | PASS / WARN / FAIL |
 |----|----------|-----|---------------|--------------------|
-| `defender` | high | 18 | `Get-MpComputerStatus` | PASS: AV + real-time on, signatures < `AV_SIG_AGE_WARN` days / WARN: Defender absent or passive (confirm third-party EDR), signatures ageing / FAIL: AV or real-time off, signatures >= `AV_SIG_AGE_FAIL` |
+| `defender` | high | 18 | `Get-MpComputerStatus`, `root/SecurityCenter2` `AntiVirusProduct` (client SKUs only) | PASS: AV + real-time on, signatures < `AV_SIG_AGE_WARN` days, or Defender not healthy but a third-party AV is on with current signatures per Security Center / WARN: Defender absent or passive (confirm third-party EDR), signatures ageing, third-party AV on with out-of-date signatures / FAIL: AV or real-time off, signatures >= `AV_SIG_AGE_FAIL` (and no enabled third-party AV) |
 | `wdigest` | high | 18.4 | `WDigest\UseLogonCredential` | PASS: unset or 0 / — / FAIL: 1 |
 | `lsa-protection` | medium | 18.4 | `Lsa\RunAsPPL` | PASS: 1 or 2 / WARN: off |
 

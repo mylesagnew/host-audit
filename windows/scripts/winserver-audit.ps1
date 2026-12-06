@@ -374,8 +374,47 @@ function Get-VerdictUnquoted {
     New-Verdict FAIL ("{0} service(s) with unquoted paths containing spaces: {1}" -f $s.Count, ($s -join ', '))
 }
 
-# Defender: Present = the Defender cmdlets/service exist.
+# Windows Security Center (root/SecurityCenter2, client SKUs only: Windows
+# Server has no such namespace) reports each registered antivirus with a
+# productState bitfield: bits 8-15 = engine state (0x10 on, 0x11 on but
+# expired; 0x00 off, 0x01 snoozed) and bits 0-7 = signatures (0x00 current,
+# 0x10 out of date). Returns third-party products only (Defender is read
+# from Get-MpComputerStatus); unparseable states are skipped, never trusted.
+function ConvertFrom-WscAntivirus {
+    param([object[]]$Products)
+    foreach ($p in @($Products | Where-Object { $null -ne $_ })) {
+        $name = ''; $state = $null
+        if ($p.PSObject.Properties['displayName']) { $name = "$($p.displayName)".Trim() }
+        if ($p.PSObject.Properties['productState']) { $state = $p.productState }
+        if (-not $name -or $name -match '^(Windows|Microsoft) Defender') { continue }
+        $n = 0L
+        if (-not [long]::TryParse("$state", [ref]$n) -or $n -lt 0) { continue }
+        $engine = ($n -shr 8) -band 0xFF
+        [pscustomobject]@{
+            Name     = $name
+            Enabled  = ($engine -eq 0x10 -or $engine -eq 0x11)
+            UpToDate = ((($n -band 0xFF) -eq 0x00) -and $engine -ne 0x11)
+        }
+    }
+}
+
+# Defender: Present = the Defender cmdlets/service exist. ThirdParty = output
+# of ConvertFrom-WscAntivirus; an enabled third-party AV stands in for a
+# Defender that is absent, passive or off.
 function Get-VerdictDefender {
+    param([bool]$Present, $AvEnabled, $RealTime, $SigAge, [string]$Mode, [int]$WarnAt, [int]$FailAt, [object[]]$ThirdParty = @())
+    $v = Get-VerdictDefenderOnly $Present $AvEnabled $RealTime $SigAge $Mode $WarnAt $FailAt
+    if ($v.Status -eq 'PASS') { return $v }
+    $on = @($ThirdParty | Where-Object { $null -ne $_ -and $_.Enabled })
+    if ($on.Count -eq 0) { return $v }
+    $current = @($on | Where-Object { $_.UpToDate })
+    if ($current.Count -gt 0) {
+        return New-Verdict PASS ("Third-party antivirus active with current signatures (Windows Security Center): {0}" -f (($current | ForEach-Object { $_.Name }) -join ', '))
+    }
+    New-Verdict WARN ("Third-party antivirus active but reports out-of-date signatures (Windows Security Center): {0}" -f (($on | ForEach-Object { $_.Name }) -join ', '))
+}
+
+function Get-VerdictDefenderOnly {
     param([bool]$Present, $AvEnabled, $RealTime, $SigAge, [string]$Mode, [int]$WarnAt, [int]$FailAt)
     if (-not $Present) {
         return New-Verdict WARN 'Microsoft Defender Antivirus is not available - confirm a third-party AV/EDR protects this server'
@@ -1471,7 +1510,16 @@ function Invoke-CheckDefender {
         if ($s.PSObject.Properties['AMRunningMode']) { $mode = "$($s.AMRunningMode)" }
         if (-not $present -and $mode) { $present = $true }
     } catch { $present = $false }
-    Add-Result 'defender' (Get-VerdictDefender $present $av $rt $age $mode $Warn $Fail) "present=$present av=$av realtime=$rt sig_age_days=$age mode=$mode"
+    # Third-party AV registered with Security Center (absent on Windows Server).
+    $wsc = @()
+    try {
+        $wsc = @(ConvertFrom-WscAntivirus @(Get-CimInstance -Namespace 'root/SecurityCenter2' -ClassName 'AntiVirusProduct' -ErrorAction Stop))
+    } catch { $wsc = @() }
+    $wscEv = 'none'
+    if ($wsc.Count -gt 0) {
+        $wscEv = ($wsc | ForEach-Object { '{0}:{1}:{2}' -f $_.Name, $(if ($_.Enabled) { 'on' } else { 'off' }), $(if ($_.UpToDate) { 'current' } else { 'outdated' }) }) -join ','
+    }
+    Add-Result 'defender' (Get-VerdictDefender $present $av $rt $age $mode $Warn $Fail $wsc) "present=$present av=$av realtime=$rt sig_age_days=$age mode=$mode wsc_av=$wscEv"
 }
 
 function Invoke-CheckCredentialProtection {

@@ -255,7 +255,10 @@ privately via [SECURITY.md](SECURITY.md).
 - Group Policy can change settings after the audit runs; the audit reports the
   state at that moment.
 - On domain controllers, local account checks reflect domain accounts.
-- Third-party AV/EDR products are not detected; `defender` reports `WARN` so a
+- Third-party antivirus is detected only through Windows Security Center
+  (`root/SecurityCenter2`), which exists on Windows 10/11 but **not on Windows
+  Server**. On a server, a third-party AV/EDR is not detected and `defender`
+  reports `WARN` (Defender absent or passive) or `FAIL` (Defender off) so a
   human confirms the replacement. Accept it with `-Ignore defender`.
 - Thresholds (services, ports, admins, resources) are heuristics: tune them per
   role with `-Policy`.
