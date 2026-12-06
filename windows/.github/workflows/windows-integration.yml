@@ -1,0 +1,171 @@
+name: Windows Server integration
+
+# Runs the real audit on GitHub's Windows Server runners (elevated by default)
+# under both Windows PowerShell 5.1 and PowerShell 7, and checks the output
+# contracts. Findings (exit 1) are expected on a CI image; crashes are not.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    name: Audit on ${{ matrix.os }} (${{ matrix.shell }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+        shell: [powershell, pwsh]
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    env:
+      S: scripts/winserver-audit.ps1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Show the audit policy source (diagnostic)
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $f = Join-Path $env:RUNNER_TEMP 'auditpol-backup.csv'
+          & "$env:SystemRoot\System32\auditpol.exe" /backup "/file:$f"
+          "auditpol /backup exit=$LASTEXITCODE"
+          Get-Content $f | Select-Object -First 6
+          Remove-Item $f -ErrorAction SilentlyContinue
+          exit 0
+
+      - name: Refuses a report directory that non-admins can write
+        run: |
+          # Native stderr must not become a terminating error under Windows PowerShell 5.1.
+          $ErrorActionPreference = 'Continue'
+          # The runner workspace grants Users CreateFiles: the default report
+          # location must be refused there (exit 2), not silently used.
+          $exe = (Get-Process -Id $PID).Path
+          & $exe -NoProfile -ExecutionPolicy Bypass -File $env:S 2>$null
+          if ($LASTEXITCODE -ne 2) { throw "expected exit 2 in a user-writable directory, got $LASTEXITCODE" }
+          # The checks above throw on failure; a child's exit code 1/2 here is expected.
+          exit 0
+
+      - name: Default text run writes a protected report
+        run: |
+          # Native stderr must not become a terminating error under Windows PowerShell 5.1.
+          $ErrorActionPreference = 'Continue'
+          $exe = (Get-Process -Id $PID).Path
+          $script = (Resolve-Path $env:S).Path
+          # An admin-only directory, like the scheduled-task example uses.
+          $dir = Join-Path $env:RUNNER_TEMP 'reports'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          $acl = New-Object Security.AccessControl.DirectorySecurity
+          $acl.SetAccessRuleProtection($true, $false)
+          foreach ($sid in 'S-1-5-18', 'S-1-5-32-544') {
+            $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule((New-Object Security.Principal.SecurityIdentifier $sid), 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow')))
+          }
+          Set-Acl -LiteralPath $dir -AclObject $acl
+          Push-Location $dir
+          & $exe -NoProfile -ExecutionPolicy Bypass -File $script -NoPublicIp
+          $rc = $LASTEXITCODE
+          if ($rc -gt 1) { throw "text run crashed (rc=$rc)" }
+          $r = Get-ChildItem winserver-audit-report-*.txt | Select-Object -First 1
+          if (-not $r) { throw 'no report file written' }
+          $acl = Get-Acl $r.FullName
+          if (-not $acl.AreAccessRulesProtected) { throw 'report ACL inherits from the parent' }
+          $sids = @($acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) | ForEach-Object { $_.IdentityReference.Value })
+          foreach ($bad in 'S-1-1-0', 'S-1-5-11', 'S-1-5-32-545') { if ($sids -contains $bad) { throw "report readable by $bad" } }
+          # A second run with the same explicit path must refuse to overwrite.
+          & $exe -NoProfile -ExecutionPolicy Bypass -File $script -Output $r.FullName 2>$null
+          if ($LASTEXITCODE -ne 2) { throw "expected exit 2 when the report exists, got $LASTEXITCODE" }
+          Pop-Location
+          # The checks above throw on failure; a child's exit code 1/2 here is expected.
+          exit 0
+
+      - name: Machine outputs are well-formed
+        run: |
+          # Native stderr must not become a terminating error under Windows PowerShell 5.1.
+          $ErrorActionPreference = 'Continue'
+          $exe = (Get-Process -Id $PID).Path
+          $script = (Resolve-Path $env:S).Path
+          # Outputs (and the baseline read back from them) live in the admin-only
+          # directory: -Baseline correctly refuses a file non-admins can write.
+          $dir = Join-Path $env:RUNNER_TEMP 'reports\out'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Set-Location $dir
+          # Quoted: a bare -Json would bind as a parameter name of Run itself.
+          function Run($fmt, $out) {
+            & $exe -NoProfile -ExecutionPolicy Bypass -File $script $fmt -NoReport 2>err.log | Set-Content -Encoding utf8 $out
+            if ($LASTEXITCODE -gt 1) { Get-Content err.log; throw "$fmt crashed (rc=$LASTEXITCODE)" }
+          }
+          Run '-Json' 'out.json'
+          Run '-Jsonl' 'out.jsonl'
+          Run '-Sarif' 'out.sarif'
+          Run '-Markdown' 'out.md'
+          Run '-Html' 'out.html'
+          $j = Get-Content -Raw out.json | ConvertFrom-Json
+          if (@($j.results).Count -lt 30) { throw 'too few results' }
+          if ((Get-Content -Raw out.html) -notmatch '^<!doctype html>') { throw 'html not a document' }
+          if (Test-Path winserver-audit-report-*.txt) { throw 'report file written despite -NoReport' }
+          & $exe -NoProfile -ExecutionPolicy Bypass -File $script -Json -NoReport -Baseline out.json | Set-Content -Encoding utf8 drift.json
+          if ($LASTEXITCODE -gt 1) { throw "baseline run crashed (rc=$LASTEXITCODE)" }
+          Get-Content -Raw out.json
+          # The checks above throw on failure; a child's exit code 1/2 here is expected.
+          exit 0
+
+      - name: Remediation dry run changes nothing
+        run: |
+          # Native stderr must not become a terminating error under Windows PowerShell 5.1.
+          $ErrorActionPreference = 'Continue'
+          $exe = (Get-Process -Id $PID).Path
+          $script = (Resolve-Path $env:S).Path
+          Set-Location (Join-Path $env:RUNNER_TEMP 'reports\out')
+          $before = Get-Content -Raw out.json | ConvertFrom-Json
+          & $exe -NoProfile -ExecutionPolicy Bypass -File $script -NoReport -Remediate 2>rem.log | Out-Null
+          if ($LASTEXITCODE -gt 1) { throw "remediate dry run crashed (rc=$LASTEXITCODE)" }
+          if ((Get-Content -Raw rem.log) -notmatch 'DRY-RUN') { throw 'dry run not announced' }
+          & $exe -NoProfile -ExecutionPolicy Bypass -File $script -Json -NoReport 2>$null | Set-Content -Encoding utf8 after.json
+          $after = Get-Content -Raw after.json | ConvertFrom-Json
+          foreach ($id in 'smb1', 'wdigest', 'guest-account', 'rdp-nla') {
+            $b = ($before.results | Where-Object id -eq $id).status
+            $a = ($after.results | Where-Object id -eq $id).status
+            if ($a -ne $b) { throw "$id changed from $b to $a during a dry run" }
+          }
+          # The checks above throw on failure; a child's exit code 1/2 here is expected.
+          exit 0
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Validate against the published schema
+        shell: bash
+        run: |
+          python -m pip install --quiet "jsonschema==4.23.0"
+          python - <<'PY'
+          import json, os
+          from jsonschema import Draft202012Validator, validators
+          schema = json.load(open(os.path.join(os.environ["GITHUB_WORKSPACE"], "docs", "winserver-audit.schema.json")))
+          os.chdir(os.path.join(os.environ["RUNNER_TEMP"], "reports", "out"))
+          cls = validators.validator_for(schema, default=Draft202012Validator)
+          cls.check_schema(schema)
+          for f in ("out.json", "drift.json"):
+              cls(schema).validate(json.load(open(f, encoding="utf-8-sig")))
+              print(f"{f}: valid")
+          lines = [json.loads(l) for l in open("out.jsonl", encoding="utf-8-sig") if l.strip()]
+          assert lines and all("id" in l and "hostname" in l for l in lines)
+          sarif = json.load(open("out.sarif", encoding="utf-8-sig"))
+          assert sarif["version"] == "2.1.0" and sarif["runs"][0]["results"]
+          drift = json.load(open("drift.json", encoding="utf-8-sig"))["drift"]
+          assert drift["new"] == [] and drift["removed"] == [], drift
+          print("jsonl, sarif, drift: ok")
+          PY
