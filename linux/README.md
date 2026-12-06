@@ -1,14 +1,18 @@
 # vps-audit
 
-[![Lint](https://github.com/mylesagnew/vps-audit/actions/workflows/lint.yml/badge.svg)](https://github.com/mylesagnew/vps-audit/actions/workflows/lint.yml)
-[![Container tests](https://github.com/mylesagnew/vps-audit/actions/workflows/container-tests.yml/badge.svg)](https://github.com/mylesagnew/vps-audit/actions/workflows/container-tests.yml)
-[![Release](https://img.shields.io/github/v/release/mylesagnew/vps-audit?sort=semver)](https://github.com/mylesagnew/vps-audit/releases/latest)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Linux](https://github.com/mylesagnew/host-audit/actions/workflows/linux-lint.yml/badge.svg)](https://github.com/mylesagnew/host-audit/actions/workflows/linux-lint.yml)
+[![Linux containers](https://github.com/mylesagnew/host-audit/actions/workflows/linux-container-tests.yml/badge.svg)](https://github.com/mylesagnew/host-audit/actions/workflows/linux-container-tests.yml)
+[![Release](https://img.shields.io/github/v/release/mylesagnew/host-audit?filter=linux-v*&label=release)](https://github.com/mylesagnew/host-audit/releases?q=linux-v)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](../LICENSE)
 
 **A single Bash script that tells you, in under a minute, whether a Linux server
 has the basics right** — SSH, firewall, patching, brute-force protection, exposed
 ports, SUID binaries — and gives you a result you can file as evidence or gate a
 pipeline on.
+
+It is the Linux auditor of [host-audit](../README.md), next to the
+[Windows Server](../windows/README.md) and [macOS](../macos/README.md) auditors,
+which share its output contract.
 
 - **Read-only and offline by default.** No network calls, no changes to the host,
   no dependencies beyond coreutils and the tools already on a server.
@@ -37,9 +41,9 @@ pipeline on.
 ## Quick start
 
 ```bash
-VERSION=v4.1.0
-curl -fsSLO "https://github.com/mylesagnew/vps-audit/releases/download/${VERSION}/vps-audit.sh"
-curl -fsSLO "https://github.com/mylesagnew/vps-audit/releases/download/${VERSION}/SHA256SUMS"
+VERSION=linux-v4.1.1
+curl -fsSLO "https://github.com/mylesagnew/host-audit/releases/download/${VERSION}/vps-audit.sh"
+curl -fsSLO "https://github.com/mylesagnew/host-audit/releases/download/${VERSION}/SHA256SUMS"
 sha256sum -c SHA256SUMS --ignore-missing        # must print: vps-audit.sh: OK
 chmod +x vps-audit.sh
 
@@ -81,20 +85,21 @@ The script runs as **root**, so install a **tagged release** and verify it.
 Do not pipe an unpinned script from `main` into a root shell.
 
 ```bash
-VERSION=v4.1.0
-curl -fsSLO "https://github.com/mylesagnew/vps-audit/releases/download/${VERSION}/vps-audit.sh"
-curl -fsSLO "https://github.com/mylesagnew/vps-audit/releases/download/${VERSION}/SHA256SUMS"
+VERSION=linux-v4.1.1
+curl -fsSLO "https://github.com/mylesagnew/host-audit/releases/download/${VERSION}/vps-audit.sh"
+curl -fsSLO "https://github.com/mylesagnew/host-audit/releases/download/${VERSION}/SHA256SUMS"
 sha256sum -c SHA256SUMS --ignore-missing
 
 # Recommended: verify the signed build provenance (keyless Sigstore, via GitHub CLI).
 # This proves the file was built by this repository's release workflow.
-gh attestation verify vps-audit.sh --repo mylesagnew/vps-audit
-gh attestation verify SHA256SUMS   --repo mylesagnew/vps-audit
+gh attestation verify vps-audit.sh --repo mylesagnew/host-audit
+gh attestation verify SHA256SUMS   --repo mylesagnew/host-audit
 
 sudo install -m 0755 vps-audit.sh /usr/local/bin/vps-audit.sh
 ```
 
-For development, clone the repo; the script lives at `scripts/vps-audit.sh`.
+For development, clone [host-audit](https://github.com/mylesagnew/host-audit); the script lives at
+`linux/scripts/vps-audit.sh`.
 
 ## Usage
 
@@ -145,7 +150,7 @@ audit starts.
 (`PASS`/`WARN`/`FAIL`/`NA`), `severity`, `message`, `remediation`, indicative
 `cis` references, an `evidence` string with the observed value, and an `ignored`
 flag. The JSON document validates against
-[`docs/vps-audit.schema.json`](docs/vps-audit.schema.json) (checked in CI); see
+[`shared/schema/host-audit.schema.json`](../shared/schema/host-audit.schema.json) (checked in CI, shared by all three host-audit auditors); see
 [`docs/sample-report.md`](docs/sample-report.md) for an example.
 
 | Format | Use it for |
@@ -242,8 +247,9 @@ boring and auditable. In short:
 Do not grant a non-root user `sudo` rights to run this script with arbitrary
 arguments: `--output` and `--remediate-apply` are root-level operations by design.
 The full threat model, including what the tool does **not** defend against, is in
-[`docs/threat-model.md`](docs/threat-model.md). Report vulnerabilities privately
-via [SECURITY.md](SECURITY.md).
+[`docs/threat-model.md`](docs/threat-model.md) (Linux controls) and the shared
+[threat model](../docs/threat-model.md). Report vulnerabilities privately
+via [SECURITY.md](../SECURITY.md).
 
 ## Limitations
 
@@ -258,7 +264,7 @@ via [SECURITY.md](SECURITY.md).
 
 ## Contributing
 
-Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for
+Issues and pull requests are welcome. See [CONTRIBUTING.md](../CONTRIBUTING.md) for
 the local toolchain (`make check` runs ShellCheck, shfmt and the Bats suite) and
 the design rules every check follows.
 
@@ -273,4 +279,4 @@ upstream repository.
 
 ## License
 
-[MIT](LICENSE).
+[MIT](../LICENSE).

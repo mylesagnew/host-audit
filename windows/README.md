@@ -1,15 +1,16 @@
 # winserver-audit
 
-[![Lint and unit tests](https://github.com/mylesagnew/winserver-audit/actions/workflows/lint.yml/badge.svg)](https://github.com/mylesagnew/winserver-audit/actions/workflows/lint.yml)
-[![Windows Server integration](https://github.com/mylesagnew/winserver-audit/actions/workflows/windows-integration.yml/badge.svg)](https://github.com/mylesagnew/winserver-audit/actions/workflows/windows-integration.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Windows lint](https://github.com/mylesagnew/host-audit/actions/workflows/windows-lint.yml/badge.svg)](https://github.com/mylesagnew/host-audit/actions/workflows/windows-lint.yml)
+[![Windows Server integration](https://github.com/mylesagnew/host-audit/actions/workflows/windows-integration.yml/badge.svg)](https://github.com/mylesagnew/host-audit/actions/workflows/windows-integration.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](../LICENSE)
 
 **A single PowerShell script that tells you, in under a minute, whether a
 Windows Server VM has the basics right**: RDP, firewall, patching, account
 lockout, Defender, SMB, credential protection, audit policy and exposed ports.
 You get a result you can file as evidence or gate a pipeline on.
 
-It is the Windows sibling of [vps-audit](https://github.com/mylesagnew/vps-audit)
+It is the Windows Server auditor of [host-audit](../README.md), next to the
+[Linux](../linux/README.md) (vps-audit) and [macOS](../macos/README.md) auditors,
 and follows the same rules:
 
 - **Read-only and offline by default.** No network calls, no changes to the
@@ -18,7 +19,7 @@ and follows the same rules:
 - **Verdicts you can trust.** Checks read *effective* state (GPO-merged firewall
   profiles, policy-over-local registry values, `sshd -T`). Anything the script
   cannot verify is reported as `WARN`/`N/A`, never a false `PASS`.
-- **Same output contract as vps-audit.** Stable check ids, JSON (same schema
+- **Same output contract as the Linux auditor.** Stable check ids, JSON (same schema
   shape), JSONL, SARIF, Markdown and HTML, per-role policies, drift detection
   and CI-friendly exit codes, so one dashboard can cover Linux and Windows.
 
@@ -41,7 +42,7 @@ From an **elevated** PowerShell prompt on the server:
 
 ```powershell
 $v = 'v0.1.0'
-$base = "https://github.com/mylesagnew/winserver-audit/releases/download/$v"
+$base = "https://github.com/mylesagnew/host-audit/releases/download/$v"
 Invoke-WebRequest "$base/winserver-audit.ps1" -OutFile winserver-audit.ps1 -UseBasicParsing
 Invoke-WebRequest "$base/SHA256SUMS" -OutFile SHA256SUMS -UseBasicParsing
 $want = ((Get-Content SHA256SUMS) -match 'winserver-audit.ps1$' -split '\s+')[0]
@@ -121,6 +122,13 @@ Unknown arguments and unknown check ids in `-Ignore`, `-FailOn` or
 a CI gate. All validation happens before the audit starts. Lists work both as
 `-Ignore a,b` and, under `powershell -File`, as `-Ignore "a,b"`.
 
+**GNU-style options.** Every option also works with the spelling the Linux and
+macOS auditors use, so one runbook covers all three: `--json`, `--no-report`,
+`--strict`, `-o FILE` / `--output FILE` / `--output=FILE`, `--ignore a,b`,
+`--fail-on a,b`, `--baseline FILE`, `--list-checks`, `-h`/`--help`. For example
+`.winserver-audit.ps1 --json --strict --no-report > audit.json`. Use one style
+per command line.
+
 | Environment variable | Purpose |
 |----------------------|---------|
 | `WINSERVER_AUDIT_WEBHOOK_URL` | Webhook URL when `-Webhook` is not given; keeps a token off the command line. |
@@ -138,8 +146,8 @@ a CI gate. All validation happens before the audit starts. Lists work both as
 (`PASS`/`WARN`/`FAIL`/`NA`), `severity`, `message`, `remediation`, indicative
 `cis` sections, an `evidence` string with the observed values, and an `ignored`
 flag. The JSON document validates against
-[`docs/winserver-audit.schema.json`](docs/winserver-audit.schema.json) (checked
-in CI on real Windows Server runners). It has the same shape as vps-audit's.
+[`shared/schema/host-audit.schema.json`](../shared/schema/host-audit.schema.json) (checked
+in CI on real Windows Server runners). It is the same schema the Linux and macOS auditors use.
 
 | Format | Use it for |
 |--------|------------|
@@ -241,7 +249,7 @@ be boring and auditable:
 
 The full threat model, including what the tool does **not** defend against, is
 in [`docs/threat-model.md`](docs/threat-model.md). Report vulnerabilities
-privately via [SECURITY.md](SECURITY.md).
+privately via [SECURITY.md](../SECURITY.md).
 
 ## Limitations
 
@@ -265,10 +273,10 @@ privately via [SECURITY.md](SECURITY.md).
 
 ## Contributing
 
-Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md)
+Issues and pull requests are welcome. See [CONTRIBUTING.md](../CONTRIBUTING.md)
 for the local toolchain (PSScriptAnalyzer and Pester) and the design rules
 every check follows.
 
 ## License
 
-[MIT](LICENSE).
+[MIT](../LICENSE).

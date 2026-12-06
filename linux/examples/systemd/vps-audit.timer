@@ -6,7 +6,7 @@
 #   systemctl list-timers vps-audit.timer
 [Unit]
 Description=Run the VPS security audit daily
-Documentation=https://github.com/mylesagnew/vps-audit
+Documentation=https://github.com/mylesagnew/host-audit
 
 [Timer]
 OnCalendar=daily

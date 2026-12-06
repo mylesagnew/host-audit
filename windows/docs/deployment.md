@@ -7,7 +7,7 @@ schedule. Everything here is an example: review it before you run it.
 
 ```powershell
 $v = 'v0.1.0'
-$base = "https://github.com/mylesagnew/winserver-audit/releases/download/$v"
+$base = "https://github.com/mylesagnew/host-audit/releases/download/$v"
 Invoke-WebRequest "$base/winserver-audit.ps1" -OutFile winserver-audit.ps1 -UseBasicParsing
 Invoke-WebRequest "$base/SHA256SUMS" -OutFile SHA256SUMS -UseBasicParsing
 
@@ -16,7 +16,7 @@ $have = (Get-FileHash winserver-audit.ps1 -Algorithm SHA256).Hash.ToLower()
 if ($have -ne $want) { throw 'checksum mismatch - do not run this file' }
 
 # Optional, from a workstation with the GitHub CLI: verify the signed provenance.
-#   gh attestation verify winserver-audit.ps1 --repo mylesagnew/winserver-audit
+#   gh attestation verify winserver-audit.ps1 --repo mylesagnew/host-audit
 
 Unblock-File winserver-audit.ps1
 New-Item -ItemType Directory -Force "$env:ProgramFiles\winserver-audit" | Out-Null

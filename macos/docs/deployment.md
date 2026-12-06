@@ -6,14 +6,14 @@ Everything here is an example: review it before you run it.
 ## 1. Install a verified release
 
 ```bash
-v=v0.1.0
-base="https://github.com/mylesagnew/mac-audit/releases/download/$v"
+v=macos-v0.1.1
+base="https://github.com/mylesagnew/host-audit/releases/download/$v"
 curl -fsSLO "$base/mac-audit.sh"
 curl -fsSLO "$base/SHA256SUMS"
 shasum -a 256 -c SHA256SUMS            # must print: mac-audit.sh: OK
 
 # Optional, with the GitHub CLI: verify the signed provenance.
-#   gh attestation verify mac-audit.sh --repo mylesagnew/mac-audit
+#   gh attestation verify mac-audit.sh --repo mylesagnew/host-audit
 
 sudo mkdir -p /usr/local/libexec/mac-audit
 sudo install -o root -g wheel -m 0755 mac-audit.sh /usr/local/libexec/mac-audit/

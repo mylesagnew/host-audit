@@ -5,6 +5,17 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- Moved into the [host-audit](https://github.com/mylesagnew/host-audit) monorepo
+  as `linux/`. The script name, check ids, flags, environment variables, JSON
+  shape and exit codes are unchanged. Report headers, `--help` and SARIF
+  `informationUri`/`helpUri` now point at the host-audit repository, and the
+  schema now lives at `shared/schema/host-audit.schema.json` (same content).
+  Releases are tagged `linux-vX.Y.Z`; earlier tags are kept with a `linux-`
+  prefix and their releases remain on mylesagnew/vps-audit.
+
 ## [4.1.0] - 2026-12-02
 
 Correctness and hardening release. No JSON schema changes; a few invocations

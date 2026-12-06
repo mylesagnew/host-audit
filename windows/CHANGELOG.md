@@ -7,7 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- GNU-style long options matching the Linux and macOS auditors: `--json`,
+  `--no-report`, `--output FILE` / `--output=FILE` / `-o FILE`, `--ignore a,b`,
+  `--fail-on`, `--list-checks`, `-h`/`--help` and the rest. They work under
+  `powershell -File` and from a PowerShell prompt; the `-Json` style is
+  unchanged. A command line that mixes the two styles in a way that cannot be
+  parsed unambiguously exits `2` rather than guessing.
+
 ### Changed
+- Moved into the [host-audit](https://github.com/mylesagnew/host-audit) monorepo
+  as `windows/`. Check ids, JSON shape and exit codes are unchanged; help text
+  and SARIF links now point at host-audit, and the schema is the shared
+  `shared/schema/host-audit.schema.json`. Releases are tagged
+  `windows-vX.Y.Z`.
 - `defender` also reads third-party antivirus from Windows Security Center
   (`root/SecurityCenter2`, Windows 10/11 only). When Defender is absent, passive
   or off, an enabled third-party AV with current signatures is `PASS` and one

@@ -1,63 +1,70 @@
 # Threat model
 
-vps-audit is a root-privileged script that reads sensitive host state and, on
-request, changes it. This document records what it protects against, what it
-deliberately does not, and the design decisions behind each control, so that
-operators and auditors can judge whether it is safe to run in their environment.
+Every host-audit auditor is a privileged script (root on Linux and macOS,
+Administrator on Windows) that reads sensitive host state and, on request,
+changes it. This page records what the three have in common: the assets, the
+adversaries, the shared controls and what is out of scope. Platform-specific
+controls, with the function that implements each, are in:
+
+- [Linux](../linux/docs/threat-model.md) (`vps-audit.sh`)
+- [Windows Server](../windows/docs/threat-model.md) (`winserver-audit.ps1`)
+- [macOS](../macos/docs/threat-model.md) (`mac-audit.sh`)
 
 ## Assets
 
 | Asset | Why it matters |
 |-------|----------------|
-| The host itself | The script runs as root; a bug can become root code execution or a lock-out. |
+| The host itself | The auditor runs privileged: a bug can become code execution as root/Administrator, or a remediation can lock the operator out (SSH, RDP, a remote Mac session). |
 | The verdict | A false `PASS` is worse than no audit: it creates false assurance in reports and CI gates. |
-| The report | Hostname, open ports, service inventory, SUID paths and (optionally) public IP: reconnaissance-grade data. |
+| The report | Hostname, listening ports, services, administrator account names and (optionally) public IP: reconnaissance-grade data. |
 | Webhook secrets | Chat/automation webhook URLs usually embed a bearer token. |
 
 ## Trust boundaries and adversaries
 
 | Adversary | Can influence | Assumed **not** able to |
 |-----------|---------------|-------------------------|
-| Unprivileged local user | File names (e.g. in `/tmp`, their home), world-writable directories, process listing (`ps`), files they own | Modify root-owned files or the script itself |
+| Unprivileged local user | Files in directories they can write, names of files, services, launch items and accounts they create, their own processes' command lines | Modify root/Administrator-owned files or the script itself |
 | Network observer | Traffic leaving the host | Break TLS |
-| Compromised CI runner / mirror | The script you download | Forge a Sigstore attestation for this repository |
-| The operator | Every flag and input file | — (trusted; see "Out of scope") |
+| Compromised download mirror or CI runner | The script you download | Forge a Sigstore attestation for this repository |
+| The operator | Every flag and input file | Nothing: trusted (see "Out of scope") |
 
-## Controls
+## Shared controls
 
-| Threat | Control | Where |
-|--------|---------|-------|
-| Poisoned `PATH`/`IFS` runs an attacker binary as root | `PATH=/usr/sbin:/usr/bin:/sbin:/bin`, `IFS` reset, set before any command | `main()` |
-| Locale changes tool output and breaks parsing (silent wrong verdict) | `LC_ALL=C` | `main()` |
-| Symlink / clobber attack on the report file | Atomic `O_CREAT\|O_EXCL` open (noclobber), refuses symlinks, existing files and world-writable non-sticky parents; `umask 077` gives `0600` with no post-open `chmod` | `safe_open_report` |
-| Terminal escape injection via hostile file names or hostnames | Control characters replaced before output; console output via `printf '%s'`, never `echo -e` | `sanitize`, `say` |
-| Breaking JSON/HTML/Markdown consumers | JSON strings escaped and stripped of control characters; HTML and Markdown escaping | `json_escape`, `html_escape`, `md_escape` |
-| Policy file as a code-execution vector | Parsed as `KEY=INTEGER`, never sourced; unknown keys rejected | `load_policy` |
-| Non-root user weakening a root audit via policy/baseline | File must be regular, not world-writable, and root-owned when running as root | `check_trusted_file` |
-| `--policy` as a file-read primitive under a sudo rule | Errors cite line numbers only, never file contents | `load_policy` |
-| FIFO / device as input hangs the audit | Only regular files accepted | `check_trusted_file` |
-| A typo silently disabling a CI gate | Check ids in `--ignore`/`--fail-on`/`--remediate-only` are validated | `validate_ids` |
-| False `PASS` from incomplete data | Unmeasurable values → `NA`; SSH verdicts without `sshd -T` → tagged unverified, `PASS` downgraded to `WARN`; missing log source → `NA` | `status_from_thresholds`, `downgrade_unverified` |
-| Webhook token exposure | `https://` only (`--proto =https`); URL passed via a curl config descriptor, not argv; env var supported to keep it out of shell history; URL characters that could break the config line are rejected | `valid_webhook_url`, `send_webhook` |
-| Over-sharing via webhook | Payload limited to summary + WARN/FAIL id/status/severity/message | `webhook_payload` |
-| Remediation locks the operator out | ufw only enabled when ufw is the installed tool and the SSH port came from `sshd -T`; SSH port allowed first, abort if that fails | `remediation_blocker`, `enable_ufw` |
-| Remediation reports success but changes nothing | sshd change validated with `sshd -t` **and** effective value confirmed with `sshd -T`; rolled back otherwise | `sshd_try_set` |
-| Tampered download | SHA-256 manifest plus Sigstore build-provenance attestation for both the script and the manifest; release pre-flight checks tag == script version | `.github/workflows/release.yml` |
-| Compromised CI dependency | Actions pinned by commit SHA, tool downloads checksum-verified, least-privilege `permissions`, `persist-credentials: false` | `.github/workflows/` |
+Each platform implements these in its own language; the platform pages say
+where.
+
+| Threat | Shared control |
+|--------|----------------|
+| A planted binary earlier in `PATH` runs privileged | Bash: `PATH`/`IFS` reset before any command. PowerShell: native tools called by full System32 path. |
+| Localised or variable tool output silently breaks parsing | Bash: `LC_ALL=C`. PowerShell: registry, CIM, cmdlet objects and SIDs; no parsing of localised text. |
+| Report read by other users, or written through a link | Created atomically, refuses existing paths and links, readable only by root/Administrators from the first byte. |
+| Terminal escape or parser injection via hostile host data | Control characters stripped before output; JSON, HTML and Markdown escaping. |
+| Policy file as a code-execution vector | `KEY=INTEGER` lines parsed, never sourced or dot-sourced; unknown keys rejected. |
+| Unprivileged user weakening a privileged audit | Policy and baseline files must be regular files not writable by unprivileged users. |
+| A typo silently disabling a CI gate | Unknown flags and check ids exit `2` before anything is audited. |
+| False `PASS` from incomplete data | Unmeasurable -> `NA`; unverifiable `PASS` (for example SSH without `sshd -T`) downgraded to `WARN` and tagged unverified. |
+| Unrequested network traffic | No network calls by default; `--public-ip` and `--webhook` are opt-in and log only to stderr. |
+| Webhook token exposure or over-sharing | `https://` only; environment variable keeps the token off the command line; payload limited to summary plus `WARN`/`FAIL` id, status, severity and message. |
+| Remediation locks the operator out or reports false success | Dry run by default; apply needs root/Administrator; `FAIL`ed checks from a short allowlist only; each change verified, and rolled back where possible. |
+| Tampered download | `SHA256SUMS` plus Sigstore build-provenance attestation for the script and the checksum file; the release workflow refuses a tag that disagrees with the script version or changelog. |
+| Compromised CI dependency | Actions pinned by commit SHA and updated by Dependabot; tool downloads checksum-verified; least-privilege `permissions`; `persist-credentials: false`; releases gated by a protected `release` environment. |
 
 ## Out of scope / residual risk
 
-- **The operator is trusted.** Anyone who can run the script as root can already
-  do anything. Do **not** grant a non-root user a `sudo` rule for this script with
-  arbitrary arguments: `--output` creates root-owned files at a chosen path and
-  `--remediate-apply` changes system configuration by design.
-- **A root-level compromise.** If an attacker already has root, they can fake any
-  output this tool reads (`sshd`, `ss`, the package database). vps-audit is a
-  configuration review, not a rootkit detector.
-- **Report confidentiality after creation.** The report is `0600` and
-  `.gitignore`d; where you copy it afterwards is up to you.
-- **Webhook endpoint trust.** The receiving service sees the hostname and findings.
-- **`--public-ip`** sends one HTTPS request to `api.ipify.org`, revealing that the
-  host ran the tool.
-- **Heuristic checks.** Thresholds (service count, open ports, resource usage) are
-  judgement calls, tunable via `--policy`.
+- **The operator is trusted.** Anyone who can run the auditor privileged can
+  already do anything. Do **not** let unprivileged users run it privileged with
+  arbitrary arguments (a `sudo` rule, a JEA endpoint): `--output` creates
+  privileged files at a chosen path and `--remediate-apply` changes system
+  configuration, by design.
+- **A host that is already compromised** at root/Administrator or kernel level
+  can fake every value the auditor reads. These are configuration reviews, not
+  rootkit or intrusion detectors.
+- **Report confidentiality after creation.** Where you copy the report is up
+  to you.
+- **Webhook endpoint trust.** The receiving service sees the hostname and
+  findings.
+- **`--public-ip`** reveals to api.ipify.org that the host ran the tool.
+- **Heuristic checks.** Thresholds (service count, open ports, resource usage)
+  are judgement calls, tunable with `--policy`.
+- **Process command lines are visible** to other local users. Pass secrets
+  through the environment, not arguments.

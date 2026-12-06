@@ -1,16 +1,17 @@
 # mac-audit
 
-[![Lint](https://github.com/mylesagnew/mac-audit/actions/workflows/lint.yml/badge.svg)](https://github.com/mylesagnew/mac-audit/actions/workflows/lint.yml)
-[![macOS integration](https://github.com/mylesagnew/mac-audit/actions/workflows/macos-integration.yml/badge.svg)](https://github.com/mylesagnew/mac-audit/actions/workflows/macos-integration.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![macOS lint](https://github.com/mylesagnew/host-audit/actions/workflows/macos-lint.yml/badge.svg)](https://github.com/mylesagnew/host-audit/actions/workflows/macos-lint.yml)
+[![macOS integration](https://github.com/mylesagnew/host-audit/actions/workflows/macos-integration.yml/badge.svg)](https://github.com/mylesagnew/host-audit/actions/workflows/macos-integration.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](../LICENSE)
 
 **A single shell script that tells you, in a few seconds, whether a Mac has
 the basics right**: FileVault, SIP, Gatekeeper, firewall, updates, sharing
 services, login settings, admin accounts and unsigned launch daemons. You get
 a result you can file as evidence or gate a pipeline on.
 
-It is the macOS sibling of [vps-audit](https://github.com/mylesagnew/vps-audit)
-(Linux) and winserver-audit (Windows Server), and follows the same rules:
+It is the macOS auditor of [host-audit](../README.md), next to the
+[Linux](../linux/README.md) (vps-audit) and [Windows Server](../windows/README.md)
+(winserver-audit) auditors, and follows the same rules:
 
 - **Read-only and offline by default.** No network calls, no changes to the
   host, nothing to install. Runs on the stock `/bin/bash` 3.2 that ships with
@@ -19,7 +20,7 @@ It is the macOS sibling of [vps-audit](https://github.com/mylesagnew/vps-audit)
   is read from `sshd -T` when possible, and update status comes from the local
   cache with its age. Anything the script cannot verify is `WARN` or `N/A`,
   never a false `PASS`.
-- **Same output contract as vps-audit.** Stable check ids, JSON (same schema
+- **Same output contract as the Linux auditor.** Stable check ids, JSON (same schema
   shape), JSONL, SARIF, Markdown and HTML, per-role policies, drift detection
   and CI-friendly exit codes, so one dashboard can cover Linux, Windows and
   macOS.
@@ -27,8 +28,8 @@ It is the macOS sibling of [vps-audit](https://github.com/mylesagnew/vps-audit)
 ## Quick start
 
 ```bash
-v=v0.1.0
-base="https://github.com/mylesagnew/mac-audit/releases/download/$v"
+v=macos-v0.1.1
+base="https://github.com/mylesagnew/host-audit/releases/download/$v"
 curl -fsSLO "$base/mac-audit.sh" && curl -fsSLO "$base/SHA256SUMS"
 shasum -a 256 -c SHA256SUMS
 
@@ -84,8 +85,8 @@ mac-audit.sh [--json|--jsonl|--sarif|--markdown|--html] [-o FILE|--no-report]
 | 1 | FAIL findings, or WARN under `--strict` / `--fail-on`, or drift under `--fail-on-drift` |
 | 2 | Usage or configuration error; nothing was audited |
 
-`--json` output follows [`docs/mac-audit.schema.json`](docs/mac-audit.schema.json),
-which has the same shape as vps-audit's. The text report is written with mode
+`--json` output follows [`shared/schema/host-audit.schema.json`](../shared/schema/host-audit.schema.json),
+which the Linux and Windows auditors share. The text report is written with mode
 `0600` and the script refuses to overwrite files or follow symlinks.
 
 ## Operating it at scale
@@ -126,9 +127,9 @@ full list of controls and known limitations.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Security issues: see
-[SECURITY.md](SECURITY.md).
+See [CONTRIBUTING.md](../CONTRIBUTING.md). Security issues: see
+[SECURITY.md](../SECURITY.md).
 
 ## License
 
-[MIT](LICENSE)
+[MIT](../LICENSE)

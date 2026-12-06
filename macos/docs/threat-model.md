@@ -1,27 +1,13 @@
-# Threat model
+# Threat model: macOS auditor (mac-audit.sh)
 
 mac-audit is a script you run as a normal user or with `sudo`. It reads
 sensitive host state and, on request, changes it. This document records what
 it protects against, what it deliberately does not, and why, so operators and
 auditors can judge whether it is safe to run.
 
-## Assets
-
-| Asset | Why it matters |
-|-------|----------------|
-| The host itself | Under `sudo` a bug can become root code execution, or a firewall change can cut off a remote session. |
-| The verdict | A false `PASS` is worse than no audit: it creates false assurance in reports and CI gates. |
-| The report | Hostname, listening ports, administrator account names, launch item names and (optionally) public IP: reconnaissance-grade data. |
-| Webhook secrets | Chat/automation webhook URLs usually embed a bearer token. |
-
-## Trust boundaries and adversaries
-
-| Adversary | Can influence | Assumed **not** able to |
-|-----------|---------------|-------------------------|
-| Unprivileged local user | Files in directories they can write, their own processes' command lines, file and account names they create | Modify root-owned files, the script itself or its install directory |
-| Network observer | Traffic leaving the host | Break TLS |
-| Compromised download mirror | The script you download | Forge a Sigstore attestation for this repository |
-| The operator | Every flag and input file | — (trusted; see "Out of scope") |
+The assets, adversaries and out-of-scope items shared by all host-audit
+auditors are in the [shared threat model](../../docs/threat-model.md); this page
+lists the controls, limitations and exclusions specific to this auditor.
 
 ## Controls
 
@@ -41,7 +27,7 @@ auditors can judge whether it is safe to run.
 | Network traffic the operator did not ask for | No network calls by default; `system-updates` reads the local cache instead of contacting Apple; `--public-ip` and `--webhook` are opt-in | `main` |
 | Webhook token disclosure | `https://` only (also across redirects); prefer `MAC_AUDIT_WEBHOOK_URL`; the URL reaches curl through a config file descriptor, not argv; the body has no evidence, ports or account names | `valid_webhook_url`, `send_webhook`, `webhook_payload` |
 | Remediation locks you out or silently fails | Allowlist of four fixes, `FAIL` only, dry run by default, apply requires root; each fix re-reads the setting and reports a mismatch; refuses settings managed by a configuration profile; refuses the firewall when Remote Login is on and built-in signed software is not auto-allowed | `run_remediation`, `remediation_blocker`, `fix_*` |
-| Tampered download | Releases ship `SHA256SUMS` and a Sigstore build-provenance attestation for both files; actions pinned by commit SHA | `release.yml` |
+| Tampered download | Releases ship `SHA256SUMS` and a Sigstore build-provenance attestation for both files; actions pinned by commit SHA | `.github/workflows/release.yml` |
 
 ## Known limitations
 

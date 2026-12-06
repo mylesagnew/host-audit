@@ -2,7 +2,7 @@
 # One-shot audit run. Paired with vps-audit.timer for scheduling.
 [Unit]
 Description=VPS security audit
-Documentation=https://github.com/mylesagnew/vps-audit
+Documentation=https://github.com/mylesagnew/host-audit
 After=network-online.target
 Wants=network-online.target
 

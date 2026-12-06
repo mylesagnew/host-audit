@@ -1,27 +1,13 @@
-# Threat model
+# Threat model: Windows Server auditor (winserver-audit.ps1)
 
 winserver-audit is a script you run as Administrator. It reads sensitive host
 state and, on request, changes it. This document records what it protects
 against, what it deliberately does not, and why, so operators and auditors can
 judge whether it is safe to run.
 
-## Assets
-
-| Asset | Why it matters |
-|-------|----------------|
-| The host itself | The script runs elevated; a bug can become admin code execution or an RDP lock-out. |
-| The verdict | A false `PASS` is worse than no audit: it creates false assurance in reports and CI gates. |
-| The report | Hostname, listening ports, service names, administrator account names and (optionally) public IP: reconnaissance-grade data. |
-| Webhook secrets | Chat/automation webhook URLs usually embed a bearer token. |
-
-## Trust boundaries and adversaries
-
-| Adversary | Can influence | Assumed **not** able to |
-|-----------|---------------|-------------------------|
-| Unprivileged local user | Files in directories they can write, service and account names they create, the command line of their own processes | Modify files owned by Administrators/SYSTEM or the script itself |
-| Network observer | Traffic leaving the host | Break TLS |
-| Compromised download mirror | The script you download | Forge a Sigstore attestation for this repository |
-| The operator | Every flag and input file | — (trusted; see "Out of scope") |
+The assets, adversaries and out-of-scope items shared by all host-audit
+auditors are in the [shared threat model](../../docs/threat-model.md); this page
+lists the controls, limitations and exclusions specific to this auditor.
 
 ## Controls
 
@@ -43,7 +29,7 @@ judge whether it is safe to run.
 | Unbounded event-log read stalls the audit | `failed-logins` reads at most `FAILED_LOGINS_FAIL x 10` events | `Invoke-CheckSecurityLog` |
 | Webhook token disclosure | `https://` only; prefer `WINSERVER_AUDIT_WEBHOOK_URL` over the command line; the URL is never echoed, including on failure; the body has no evidence, ports or account names | `Test-WebhookUrl`, `Send-Webhook`, `Get-WebhookPayload` |
 | Remediation locks you out or silently fails | Allowlist of four fixes, `FAIL` only, dry run by default, apply requires elevation; registry fixes back up the old value, read it back and roll back on mismatch; RDP NLA refuses when set by GPO; firewall is **not** auto-remediated | `Start-Remediation`, `Invoke-RegistryFix` |
-| Tampered download | Releases ship `SHA256SUMS` and a Sigstore build-provenance attestation for both files; actions pinned by commit SHA | `release.yml` |
+| Tampered download | Releases ship `SHA256SUMS` and a Sigstore build-provenance attestation for both files; actions pinned by commit SHA | `.github/workflows/release.yml` |
 
 ## Known limitations
 

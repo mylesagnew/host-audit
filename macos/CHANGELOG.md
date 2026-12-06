@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Moved into the [host-audit](https://github.com/mylesagnew/host-audit) monorepo
+  as `macos/`. Check ids, flags, JSON shape and exit codes are unchanged; report
+  headers, `--help` and SARIF links now point at host-audit, and the schema is
+  the shared `shared/schema/host-audit.schema.json`. Releases are tagged
+  `macos-vX.Y.Z`.
+
 ### Fixed
 
 - The "Running as" line no longer prints "root (root)"; under sudo it names

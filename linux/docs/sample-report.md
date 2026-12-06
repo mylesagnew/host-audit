@@ -4,7 +4,7 @@
 
 ```
 VPS Security Audit Tool
-https://github.com/mylesagnew/vps-audit
+https://github.com/mylesagnew/host-audit
 Starting audit at Sun Jul 12 03:46:53 UTC 2026
 
 System Information
@@ -31,7 +31,7 @@ Summary: PASS=14 WARN=2 FAIL=1
 
 ## JSON (`--json`)
 
-Validates against [`vps-audit.schema.json`](vps-audit.schema.json).
+Validates against [`host-audit.schema.json`](../../shared/schema/host-audit.schema.json).
 
 ```json
 {
@@ -101,5 +101,5 @@ Validate locally:
 ```bash
 sudo scripts/vps-audit.sh --json --no-public-ip > out.json
 # with check-jsonschema (pip install check-jsonschema):
-check-jsonschema --schemafile docs/vps-audit.schema.json out.json
+check-jsonschema --schemafile ../shared/schema/host-audit.schema.json out.json
 ```
