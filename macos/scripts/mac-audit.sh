@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 #
 # mac-audit - security and health audit for a single macOS host.
-# Sibling of https://github.com/mylesagnew/vps-audit (Linux) and
-# winserver-audit (Windows Server): same check-id / status / JSON contract,
-# so the three can share dashboards, SIEM parsers and baseline tooling.
+# Part of host-audit (https://github.com/mylesagnew/host-audit), next to the
+# Linux (vps-audit) and Windows Server (winserver-audit) auditors: same
+# check-id / status / JSON contract, so the three share dashboards, SIEM
+# parsers and baseline tooling.
 #
-# Design rules (see docs/threat-model.md):
+# Design rules (see docs/threat-model.md and macos/docs/threat-model.md):
 #   - Read-only unless you ask (--public-ip, --webhook, --remediate-apply).
 #   - No false PASS: anything that cannot be verified is NA or WARN, never PASS.
 #   - Decision logic lives in pure eval_* functions; the file is sourceable
@@ -916,12 +917,12 @@ emit_sarif() {
     printf '      "tool": { "driver": {\n'
     printf '        "name": "mac-audit",\n'
     printf '        "version": "%s",\n' "$(json_escape "$MAC_AUDIT_VERSION")"
-    printf '        "informationUri": "https://github.com/mylesagnew/mac-audit",\n'
+    printf '        "informationUri": "https://github.com/mylesagnew/host-audit",\n'
     printf '        "rules": [\n'
     for i in "${!R_ID[@]}"; do
         sep=","
         [ "$i" -eq "$((n - 1))" ] && sep=""
-        printf '          {"id":"%s","name":"%s","shortDescription":{"text":"%s"},"helpUri":"https://github.com/mylesagnew/mac-audit","properties":{"severity":"%s","security-severity":"%s"}}%s\n' \
+        printf '          {"id":"%s","name":"%s","shortDescription":{"text":"%s"},"helpUri":"https://github.com/mylesagnew/host-audit","properties":{"severity":"%s","security-severity":"%s"}}%s\n' \
             "$(json_escape "${R_ID[$i]}")" "$(json_escape "${R_NAME[$i]}")" "$(json_escape "${R_REM[$i]}")" \
             "$(json_escape "${R_SEV[$i]}")" "$(sarif_security_severity "${R_SEV[$i]}")" "$sep"
     done
@@ -1489,7 +1490,7 @@ network calls and changes nothing unless you ask (--public-ip, --webhook,
 --remediate-apply).
 
 Output (pick one; default is coloured text):
-  --json              Single JSON document (schema: docs/mac-audit.schema.json)
+  --json              Single JSON document (schema: shared/schema/host-audit.schema.json)
   --jsonl             One JSON object per result line (SIEM / log pipelines)
   --sarif             SARIF 2.1.0 (GitHub code scanning)
   --markdown, --md    Markdown report
@@ -1743,7 +1744,7 @@ main() {
     fi
 
     say "${BLUE}${BOLD}macOS Security Audit Tool${NC}"
-    say "${GRAY}https://github.com/mylesagnew/mac-audit${NC}"
+    say "${GRAY}https://github.com/mylesagnew/host-audit${NC}"
     say "${GRAY}Starting audit at $(date)${NC}"
 
     if $WRITE_REPORT; then
@@ -1753,7 +1754,7 @@ main() {
     fi
     {
         echo "macOS Security Audit Tool"
-        echo "https://github.com/mylesagnew/mac-audit"
+        echo "https://github.com/mylesagnew/host-audit"
         echo "Starting audit at $(date)"
         echo "================================"
     } >&3

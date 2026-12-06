@@ -4,8 +4,9 @@
     Read-only security and health audit for a single Windows Server.
 
 .DESCRIPTION
-    winserver-audit is the Windows Server sibling of vps-audit
-    (https://github.com/mylesagnew/vps-audit). It runs read-only checks (RDP,
+    winserver-audit is the Windows Server auditor of host-audit
+    (https://github.com/mylesagnew/host-audit), next to the Linux (vps-audit)
+    and macOS (mac-audit) auditors. It runs read-only checks (RDP,
     firewall, patching, account lockout, Defender, SMB, credential protection,
     audit policy, exposed ports, ...) and prints PASS/WARN/FAIL/N/A results with
     stable check ids, so the result can be filed as evidence or gate a pipeline.
@@ -24,13 +25,15 @@
     .\winserver-audit.ps1 -Json -Strict -NoReport > audit.json
 
 .LINK
-    https://github.com/mylesagnew/winserver-audit
+    https://github.com/mylesagnew/host-audit
 #>
 
 # A plain param block (no [CmdletBinding()] / [Parameter()]): PowerShell's own
 # binding errors exit 1, which a CI gate would read as "findings". Keeping the
 # script "simple" sends unknown arguments to $args instead, so we can reject
 # them with exit 2 ourselves. Lists accept "a,b" because -File passes one string.
+# The hyphenated aliases plus Resolve-LongOption accept the same GNU-style long
+# options as the Linux and macOS auditors (--json, --no-report, --output FILE).
 param(
     [switch]$Json,
     [switch]$Jsonl,
@@ -39,23 +42,23 @@ param(
     [switch]$Md,
     [switch]$Html,
     [string]$Output,
-    [switch]$NoReport,
+    [Alias('no-report')][switch]$NoReport,
     [switch]$Strict,
     [string[]]$Ignore,
-    [string[]]$FailOn,
+    [Alias('fail-on')][string[]]$FailOn,
     [string]$Baseline,
-    [switch]$FailOnDrift,
+    [Alias('fail-on-drift')][switch]$FailOnDrift,
     [string]$Policy,
-    [switch]$ListChecks,
-    [switch]$PublicIp,
-    [switch]$NoPublicIp,
+    [Alias('list-checks')][switch]$ListChecks,
+    [Alias('public-ip')][switch]$PublicIp,
+    [Alias('no-public-ip')][switch]$NoPublicIp,
     [string]$Webhook,
-    [string]$WebhookOn,
+    [Alias('webhook-on')][string]$WebhookOn,
     [switch]$Remediate,
-    [switch]$RemediateApply,
-    [string[]]$RemediateOnly,
+    [Alias('remediate-apply')][switch]$RemediateApply,
+    [Alias('remediate-only')][string[]]$RemediateOnly,
     [switch]$Version,
-    [switch]$Help
+    [Alias('h')][switch]$Help
 )
 
 Set-StrictMode -Version 2.0
@@ -64,7 +67,7 @@ Set-StrictMode -Version 2.0
 $script:WA_VERSION = '0.1.0'
 $script:WA_COMMIT = 'unknown'
 $script:WA_NAME = 'winserver-audit'
-$script:WA_URL = 'https://github.com/mylesagnew/winserver-audit'
+$script:WA_URL = 'https://github.com/mylesagnew/host-audit'
 
 # ===========================================================================
 # Static check metadata. Order here is the order checks are listed and run.
@@ -609,7 +612,9 @@ function Split-IdList {
     param([string[]]$Values)
     $out = @()
     foreach ($v in @($Values)) {
-        foreach ($p in "$v".Split(',')) { if ($p.Trim()) { $out += $p.Trim() } }
+        # Whitespace too: PowerShell joins an unquoted a,b with a space when it
+        # lands in a [string] parameter.
+        foreach ($p in "$v".Split([char[]]", `t")) { if ($p.Trim()) { $out += $p.Trim() } }
     }
     , $out
 }
@@ -1706,13 +1711,18 @@ winserver-audit - security and health audit for a single Windows Server
 
 Usage: winserver-audit.ps1 [options]       (run from an elevated prompt)
 
+Every option also has the GNU-style spelling used by the Linux and macOS
+auditors: -Json is --json, -NoReport is --no-report, -Output FILE is
+--output FILE (or -o FILE, --output=FILE), -Ignore a,b is --ignore a,b, -Help
+is -h/--help. Use one style per command line.
+
 Runs read-only checks (RDP, firewall, updates, Defender, SMB, credential
 protection, audit policy, ports, ...) and prints PASS/WARN/FAIL/N/A results.
 Makes no network calls and changes nothing unless you ask (-PublicIp,
 -Webhook, -RemediateApply).
 
 Output (pick one; default is coloured text):
-  -Json               Single JSON document (schema: docs/winserver-audit.schema.json)
+  -Json               Single JSON document (schema: shared/schema/host-audit.schema.json)
   -Jsonl              One JSON object per result line (SIEM / log pipelines)
   -Sarif              SARIF 2.1.0 (GitHub code scanning)
   -Markdown, -Md      Markdown report
@@ -1777,6 +1787,71 @@ function Stop-Usage {
     param([string]$Message)
     Write-Err "error: $Message"
     exit 2
+}
+
+# GNU-style long options shared with the Linux and macOS auditors. Under
+# "powershell -File" PowerShell binds --json and the hyphenated aliases by
+# name, and leaves --opt=value in $args. Invoked from a PowerShell prompt,
+# "--json" is not a parameter token, so every --option and its value binds
+# POSITIONALLY to the string parameters below, in this order, and the rest
+# reaches $args. When the first positionally bindable value is a --option,
+# the original token order is rebuilt from them; mixing -Output-style and
+# --output-style string options then fails as an unknown argument (exit 2).
+$script:POSITIONAL_PARAMS = @('Output', 'Ignore', 'FailOn', 'Baseline', 'Policy', 'Webhook', 'WebhookOn', 'RemediateOnly')
+$script:LONG_SWITCHES = [ordered]@{
+    'json' = 'Json'; 'jsonl' = 'Jsonl'; 'sarif' = 'Sarif'; 'markdown' = 'Markdown'; 'md' = 'Md'; 'html' = 'Html'
+    'no-report' = 'NoReport'; 'strict' = 'Strict'; 'fail-on-drift' = 'FailOnDrift'; 'list-checks' = 'ListChecks'
+    'public-ip' = 'PublicIp'; 'no-public-ip' = 'NoPublicIp'; 'remediate' = 'Remediate'; 'remediate-apply' = 'RemediateApply'
+    'version' = 'Version'; 'help' = 'Help'
+}
+$script:LONG_VALUES = [ordered]@{
+    'output' = 'Output'; 'ignore' = 'Ignore'; 'fail-on' = 'FailOn'; 'baseline' = 'Baseline'; 'policy' = 'Policy'
+    'webhook' = 'Webhook'; 'webhook-on' = 'WebhookOn'; 'remediate-only' = 'RemediateOnly'
+}
+
+# Resolve-LongOption OPTIONS ARGS -> @{ Options; Rest; Error }. Pure: OPTIONS is
+# a copy of the bound parameters, ARGS the unbound arguments ($args).
+function Resolve-LongOption {
+    param([hashtable]$Options, [object[]]$ExtraArgs)
+    $o = @{} + $Options
+    $tok = { param($v) if ($v -is [array]) { (@($v) | ForEach-Object { "$_" }) -join ',' } else { "$v" } }
+    $tokens = @()
+    $firstBound = $null
+    foreach ($p in $script:POSITIONAL_PARAMS) {
+        if ($null -ne $o[$p] -and "$(& $tok $o[$p])" -ne '') { $firstBound = $p; break }
+    }
+    if ($firstBound -and (& $tok $o[$firstBound]).StartsWith('--')) {
+        foreach ($p in $script:POSITIONAL_PARAMS) {
+            if ($null -ne $o[$p] -and "$(& $tok $o[$p])" -ne '') { $tokens += (& $tok $o[$p]); $o[$p] = $null }
+        }
+    }
+    foreach ($a in @($ExtraArgs)) { if ($null -ne $a) { $tokens += (& $tok $a) } }
+
+    $rest = @()
+    $i = 0
+    while ($i -lt $tokens.Count) {
+        $t = $tokens[$i]; $i++
+        if (-not $t.StartsWith('--') -or $t -eq '--') { $rest += $t; continue }
+        $name = $t.Substring(2); $val = $null
+        $eq = $name.IndexOf('=')
+        if ($eq -ge 0) { $val = $name.Substring($eq + 1); $name = $name.Substring(0, $eq) }
+        $name = $name.ToLowerInvariant()
+        if ($script:LONG_SWITCHES.Contains($name)) {
+            if ($null -ne $val) { return @{ Options = $o; Rest = $rest; Error = "--$name takes no value" } }
+            $o[$script:LONG_SWITCHES[$name]] = $true
+        } elseif ($script:LONG_VALUES.Contains($name)) {
+            if ($null -eq $val) {
+                if ($i -ge $tokens.Count -or $tokens[$i].StartsWith('--')) { return @{ Options = $o; Rest = $rest; Error = "--$name requires a value" } }
+                $val = $tokens[$i]; $i++
+            }
+            $key = $script:LONG_VALUES[$name]
+            if ($null -ne $o[$key] -and "$(& $tok $o[$key])" -ne '') { return @{ Options = $o; Rest = $rest; Error = "--$name given more than once" } }
+            $o[$key] = $val
+        } else {
+            $rest += $t
+        }
+    }
+    @{ Options = $o; Rest = $rest; Error = $null }
 }
 
 function Invoke-WinServerAudit {
@@ -1960,7 +2035,9 @@ if ($MyInvocation.InvocationName -ne '.') {
         Remediate = [bool]$Remediate; RemediateApply = [bool]$RemediateApply; RemediateOnly = $RemediateOnly
         Version = [bool]$Version; Help = [bool]$Help
     }
-    $out = @(Invoke-WinServerAudit -O $options -ExtraArgs $args)
+    $resolved = Resolve-LongOption $options @($args)
+    if ($resolved.Error) { Stop-Usage ("{0} (see -Help)" -f $resolved.Error) }
+    $out = @(Invoke-WinServerAudit -O $resolved.Options -ExtraArgs $resolved.Rest)
     $code = 2
     if ($out.Count -gt 0 -and "$($out[-1])" -match '^[0-2]$') { $code = [int]"$($out[-1])" }
     exit $code

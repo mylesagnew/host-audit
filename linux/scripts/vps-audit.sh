@@ -33,7 +33,7 @@
 #  #21 sshd remediation verifies the EFFECTIVE value (drop-in aware) and rolls
 #      back otherwise; ufw remediation only when ufw is the active tool
 #
-# See CHANGELOG.md, docs/checks.md and docs/threat-model.md.
+# See linux/CHANGELOG.md, linux/docs/checks.md and docs/threat-model.md.
 #
 
 # Tool identity (COMMIT is stamped in released artifacts by the release workflow)
@@ -687,12 +687,12 @@ emit_sarif() {
     printf '      "tool": { "driver": {\n'
     printf '        "name": "vps-audit",\n'
     printf '        "version": "%s",\n' "$(json_escape "$VPS_AUDIT_VERSION")"
-    printf '        "informationUri": "https://github.com/mylesagnew/vps-audit",\n'
+    printf '        "informationUri": "https://github.com/mylesagnew/host-audit",\n'
     printf '        "rules": [\n'
     for i in "${!R_ID[@]}"; do
         sep=","
         [ "$i" -eq "$((n - 1))" ] && sep=""
-        printf '          {"id":"%s","name":"%s","shortDescription":{"text":"%s"},"helpUri":"https://github.com/mylesagnew/vps-audit","properties":{"severity":"%s","security-severity":"%s"}}%s\n' \
+        printf '          {"id":"%s","name":"%s","shortDescription":{"text":"%s"},"helpUri":"https://github.com/mylesagnew/host-audit","properties":{"severity":"%s","security-severity":"%s"}}%s\n' \
             "$(json_escape "${R_ID[$i]}")" "$(json_escape "${R_NAME[$i]}")" "$(json_escape "${R_REM[$i]}")" \
             "$(json_escape "${R_SEV[$i]}")" "$(sarif_security_severity "${R_SEV[$i]}")" "$sep"
     done
@@ -1077,7 +1077,7 @@ prints PASS/WARN/FAIL/N/A results. Makes no network calls and changes nothing
 unless you ask (--public-ip, --webhook, --remediate-apply).
 
 Output (pick one; default is coloured text):
-  --json              Single JSON document (schema: docs/vps-audit.schema.json)
+  --json              Single JSON document (schema: shared/schema/host-audit.schema.json)
   --jsonl             One JSON object per result line (SIEM / log pipelines)
   --sarif             SARIF 2.1.0 (GitHub code scanning)
   --markdown, --md    Markdown report
@@ -1360,7 +1360,7 @@ main() {
     # Report header
     # -----------------------------------------------------------------------
     say "${BLUE}${BOLD}VPS Security Audit Tool${NC}"
-    say "${GRAY}https://github.com/mylesagnew/vps-audit${NC}"
+    say "${GRAY}https://github.com/mylesagnew/host-audit${NC}"
     say "${GRAY}Starting audit at $(date)${NC}"
     say ""
 
@@ -1372,7 +1372,7 @@ main() {
 
     {
         echo "VPS Security Audit Tool"
-        echo "https://github.com/mylesagnew/vps-audit"
+        echo "https://github.com/mylesagnew/host-audit"
         echo "Starting audit at $(date)"
         echo "================================"
     } >&3

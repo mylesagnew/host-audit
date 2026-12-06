@@ -647,4 +647,92 @@ Describe 'CLI contract' {
         param($Case, $A)
         Invoke-Cli @A | Select-Object -Last 1 | Should -Be 2 -Because $Case
     }
+    It 'GNU-style usage error <Case> exits 2 before auditing' -TestCases @(
+        @{ Case = 'unknown long flag'; A = @('--definitely-not-a-flag') }
+        @{ Case = 'unknown --fail-on id'; A = @('--fail-on', 'not-a-check') }
+        @{ Case = 'unknown --ignore id (= form)'; A = @('--ignore=firewall,firewal') }
+        @{ Case = 'http webhook'; A = @('--webhook', 'http://example.com') }
+        @{ Case = 'two output formats'; A = @('--json', '--sarif') }
+        @{ Case = '--fail-on-drift without --baseline'; A = @('--fail-on-drift') }
+        @{ Case = 'value given to a switch'; A = @('--strict=yes') }
+    ) {
+        param($Case, $A)
+        Invoke-Cli @A | Select-Object -Last 1 | Should -Be 2 -Because $Case
+    }
+    It '--version, --list-checks, -h and --help exit 0 under -File' {
+        $v = @(& $script:Exe -NoProfile -File $script:ScriptPath --version)
+        $LASTEXITCODE | Should -Be 0
+        $v[0] | Should -Match '^winserver-audit \d+\.\d+\.\d+'
+        $l = @(& $script:Exe -NoProfile -File $script:ScriptPath --list-checks)
+        $LASTEXITCODE | Should -Be 0
+        ($l -join "`n") | Should -Match 'firewall'
+        foreach ($h in '-h', '--help') {
+            $null = & $script:Exe -NoProfile -File $script:ScriptPath $h
+            $LASTEXITCODE | Should -Be 0 -Because $h
+        }
+    }
+    It 'GNU-style options work when the script is invoked from a PowerShell prompt' {
+        # "& script --opt value" binds every token positionally; the script must
+        # rebuild the order rather than treat "--list-checks" as a report path.
+        $ErrorActionPreference = 'Continue'
+        $p = (Resolve-Path $script:ScriptPath).Path.Replace("'", "''")
+        $l = @(& $script:Exe -NoProfile -NonInteractive -Command "& '$p' --list-checks; exit `$LASTEXITCODE")
+        $LASTEXITCODE | Should -Be 0
+        ($l -join "`n") | Should -Match 'firewall'
+        $null = & $script:Exe -NoProfile -NonInteractive -Command "& '$p' --json --no-report --fail-on not-a-check; exit `$LASTEXITCODE" 2>&1
+        $LASTEXITCODE | Should -Be 2
+    }
+}
+
+Describe 'Resolve-LongOption' {
+    BeforeAll {
+        function New-Opt { @{ Output = $null; Ignore = $null; FailOn = $null; Baseline = $null; Policy = $null; Webhook = $null; WebhookOn = $null; RemediateOnly = $null; Json = $false; Strict = $false; NoReport = $false } }
+    }
+    It 'parses --opt value, --opt=value and switches from $args (powershell -File)' {
+        $r = Resolve-LongOption (New-Opt) @('--output=r.txt', '--strict', '--policy', 'web.conf', '--json')
+        $r.Error | Should -BeNullOrEmpty
+        @($r.Rest).Count | Should -Be 0
+        $r.Options.Output | Should -Be 'r.txt'
+        $r.Options.Policy | Should -Be 'web.conf'
+        $r.Options.Strict | Should -BeTrue
+        $r.Options.Json | Should -BeTrue
+    }
+    It 'rebuilds the token order when options were bound positionally (& script)' {
+        $o = New-Opt
+        # & script --json --ignore a,b --output r.txt --no-report
+        $o.Output = '--json'; $o.Ignore = @('--ignore'); $o.FailOn = @('a', 'b'); $o.Baseline = '--output'; $o.Policy = 'r.txt'; $o.Webhook = '--no-report'
+        $r = Resolve-LongOption $o @()
+        $r.Error | Should -BeNullOrEmpty
+        @($r.Rest).Count | Should -Be 0
+        $r.Options.Json | Should -BeTrue
+        $r.Options.NoReport | Should -BeTrue
+        $r.Options.Output | Should -Be 'r.txt'
+        (Split-IdList $r.Options.Ignore) -join ',' | Should -Be 'a,b'
+        $r.Options.FailOn | Should -BeNullOrEmpty
+        $r.Options.Policy | Should -BeNullOrEmpty
+        $r.Options.Webhook | Should -BeNullOrEmpty
+    }
+    It 'leaves PowerShell-style values alone' {
+        $o = New-Opt; $o.Output = 'r.txt'; $o.Ignore = @('rdp-port')
+        $r = Resolve-LongOption $o @()
+        $r.Options.Output | Should -Be 'r.txt'
+        $r.Options.Ignore | Should -Be @('rdp-port')
+        @($r.Rest).Count | Should -Be 0
+    }
+    It 'reports <Case>' -TestCases @(
+        @{ Case = 'a missing value'; A = @('--baseline'); Err = 'requires a value' }
+        @{ Case = 'a value followed by another option'; A = @('--policy', '--json'); Err = 'requires a value' }
+        @{ Case = 'a value on a switch'; A = @('--json=1'); Err = 'takes no value' }
+        @{ Case = 'a repeated value option'; A = @('--output', 'a', '--output', 'b'); Err = 'more than once' }
+    ) {
+        param($Case, $A, $Err)
+        (Resolve-LongOption (New-Opt) $A).Error | Should -Match $Err -Because $Case
+    }
+    It 'passes unknown tokens through for the caller to reject' {
+        $r = Resolve-LongOption (New-Opt) @('--bogus', 'stray')
+        $r.Rest | Should -Be @('--bogus', 'stray')
+    }
+    It 'Split-IdList accepts commas and the space PowerShell inserts' {
+        (Split-IdList @('a b,c')) -join ',' | Should -Be 'a,b,c'
+    }
 }
