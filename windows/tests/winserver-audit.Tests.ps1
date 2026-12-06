@@ -282,6 +282,50 @@ Describe 'Hardening evaluators' {
         param($Case, $Pr, $Av, $Rt, $Age, $Mode, $Expected)
         (Get-VerdictDefender $Pr $Av $Rt $Age $Mode 3 7).Status | Should -Be $Expected -Because $Case
     }
+    It 'decodes Security Center productState <State> as enabled=<Enabled> current=<Current>' -TestCases @(
+        @{ State = 266240; Enabled = $true; Current = $true }    # 0x041000 on, current
+        @{ State = 266256; Enabled = $true; Current = $false }   # 0x041010 on, out of date
+        @{ State = 266496; Enabled = $true; Current = $false }   # 0x041100 on, expired
+        @{ State = 262144; Enabled = $false; Current = $true }   # 0x040000 off
+        @{ State = 262400; Enabled = $false; Current = $true }   # 0x040100 snoozed
+    ) {
+        param($State, $Enabled, $Current)
+        $r = @(ConvertFrom-WscAntivirus @([pscustomobject]@{ displayName = 'Contoso AV'; productState = $State }))
+        @($r).Count | Should -Be 1
+        $r[0].Name | Should -Be 'Contoso AV'
+        $r[0].Enabled | Should -Be $Enabled
+        $r[0].UpToDate | Should -Be $Current
+    }
+    It 'Security Center parsing skips Defender, unnamed and unparseable entries' {
+        $r = ConvertFrom-WscAntivirus @(
+            [pscustomobject]@{ displayName = 'Windows Defender'; productState = 397568 }
+            [pscustomobject]@{ displayName = 'Microsoft Defender Antivirus'; productState = 397568 }
+            [pscustomobject]@{ displayName = ''; productState = 266240 }
+            [pscustomobject]@{ displayName = 'Broken AV'; productState = 'x' }
+            [pscustomobject]@{ displayName = 'No State AV' }
+            $null
+        )
+        @($r).Count | Should -Be 0
+        @(ConvertFrom-WscAntivirus @()).Count | Should -Be 0
+    }
+    It 'Defender with third-party AV: <Case>' -TestCases @(
+        @{ Case = 'defender off, 3p on+current'; Pr = $true; Av = $false; Rt = $false; Mode = 'Not running'; En = $true; Cur = $true; Expected = 'PASS' }
+        @{ Case = 'defender passive, 3p on+current'; Pr = $true; Av = $true; Rt = $true; Mode = 'Passive Mode'; En = $true; Cur = $true; Expected = 'PASS' }
+        @{ Case = 'defender absent, 3p on+current'; Pr = $false; Av = $null; Rt = $null; Mode = ''; En = $true; Cur = $true; Expected = 'PASS' }
+        @{ Case = 'defender off, 3p on+outdated'; Pr = $true; Av = $false; Rt = $false; Mode = 'Not running'; En = $true; Cur = $false; Expected = 'WARN' }
+        @{ Case = 'defender off, 3p off'; Pr = $true; Av = $false; Rt = $false; Mode = 'Not running'; En = $false; Cur = $true; Expected = 'FAIL' }
+        @{ Case = 'defender absent, 3p off'; Pr = $false; Av = $null; Rt = $null; Mode = ''; En = $false; Cur = $true; Expected = 'WARN' }
+    ) {
+        param($Case, $Pr, $Av, $Rt, $Mode, $En, $Cur, $Expected)
+        $tp = @([pscustomobject]@{ Name = 'Contoso AV'; Enabled = $En; UpToDate = $Cur })
+        $v = Get-VerdictDefender $Pr $Av $Rt 0 $Mode 3 7 $tp
+        $v.Status | Should -Be $Expected -Because $Case
+        if ($Expected -eq 'PASS') { $v.Message | Should -Match 'Contoso AV' }
+    }
+    It 'a healthy Defender keeps its own verdict when a third-party AV is also listed' {
+        $tp = @([pscustomobject]@{ Name = 'Contoso AV'; Enabled = $true; UpToDate = $true })
+        (Get-VerdictDefender $true $true $true 1 'Normal' 3 7 $tp).Message | Should -Match '^Defender real-time protection on'
+    }
     It 'credential protection' {
         (Get-VerdictWDigest 1).Status | Should -Be 'FAIL'
         (Get-VerdictWDigest $null).Status | Should -Be 'PASS'

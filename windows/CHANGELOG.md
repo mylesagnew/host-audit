@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- `defender` also reads third-party antivirus from Windows Security Center
+  (`root/SecurityCenter2`, Windows 10/11 only). When Defender is absent, passive
+  or off, an enabled third-party AV with current signatures is `PASS` and one
+  with out-of-date signatures is `WARN`, instead of a Defender `FAIL`/`WARN`.
+  Evidence gains `wsc_av=`. Windows Server behaviour is unchanged.
+
 ## [0.1.0] - 2026-12-05
 
 First release: a Windows Server port of
