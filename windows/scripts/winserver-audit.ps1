@@ -64,7 +64,7 @@ param(
 Set-StrictMode -Version 2.0
 
 # Tool identity (COMMIT is stamped in released artifacts by the release workflow)
-$script:WA_VERSION = '0.1.0'
+$script:WA_VERSION = '0.2.0'
 $script:WA_COMMIT = 'unknown'
 $script:WA_NAME = 'winserver-audit'
 $script:WA_URL = 'https://github.com/mylesagnew/host-audit'

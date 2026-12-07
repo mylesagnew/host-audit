@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-07
+
+First published release. It also contains everything listed under 0.1.0
+below, which was never published on its own.
+
 ### Changed
 
 - Moved into the [host-audit](https://github.com/mylesagnew/host-audit) monorepo

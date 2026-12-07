@@ -6,7 +6,7 @@ schedule. Everything here is an example: review it before you run it.
 ## 1. Install a verified release
 
 ```powershell
-$v = 'v0.1.0'
+$v = 'windows-v0.2.0'
 $base = "https://github.com/mylesagnew/host-audit/releases/download/$v"
 Invoke-WebRequest "$base/winserver-audit.ps1" -OutFile winserver-audit.ps1 -UseBasicParsing
 Invoke-WebRequest "$base/SHA256SUMS" -OutFile SHA256SUMS -UseBasicParsing

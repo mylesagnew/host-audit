@@ -18,7 +18,7 @@
 #
 
 # Tool identity (COMMIT is stamped in released artifacts by the release workflow)
-MAC_AUDIT_VERSION="0.1.0"
+MAC_AUDIT_VERSION="0.1.1"
 MAC_AUDIT_COMMIT="unknown"
 
 # Every check id this script can emit. Used to reject typos in --ignore /

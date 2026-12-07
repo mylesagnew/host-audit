@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.1.1] - 2026-12-07
+
+First release from the host-audit monorepo. Fixes a false `WARN` on
+`unattended-upgrades` (and possible false firewall results) present in 4.1.0;
+no check ids, flags or JSON shape changed.
+
 ### Changed
 - Moved into the [host-audit](https://github.com/mylesagnew/host-audit) monorepo
   as `linux/`. The script name, check ids, flags, environment variables, JSON
@@ -356,6 +362,8 @@ CI/CD gate. **Breaking:** the script now exits non-zero when checks fail.
 - Corrected repository attribution (fork of `vernu/vps-audit`, maintained by
   `mylesagnew`).
 
+[4.1.1]: https://github.com/mylesagnew/host-audit/releases/tag/linux-v4.1.1
+[4.1.0]: https://github.com/mylesagnew/vps-audit/releases/tag/v4.1.0
 [4.0.0]: https://github.com/mylesagnew/vps-audit/releases/tag/v4.0.0
 [3.6.0]: https://github.com/mylesagnew/vps-audit/releases/tag/v3.6.0
 [3.5.0]: https://github.com/mylesagnew/vps-audit/releases/tag/v3.5.0

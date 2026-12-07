@@ -59,7 +59,7 @@ by `--strict`, typed at a PowerShell prompt) exits `2` instead of guessing.
 
 ```json
 {
-  "tool": { "name": "vps-audit", "version": "4.1.0", "commit": "unknown" },
+  "tool": { "name": "vps-audit", "version": "4.1.1", "commit": "unknown" },
   "timestamp": "20261207_101254",
   "hostname": "web-01",
   "summary": { "pass": 14, "warn": 3, "fail": 1, "not_applicable": 1 },

@@ -37,7 +37,7 @@
 #
 
 # Tool identity (COMMIT is stamped in released artifacts by the release workflow)
-VPS_AUDIT_VERSION="4.1.0"
+VPS_AUDIT_VERSION="4.1.1"
 VPS_AUDIT_COMMIT="unknown"
 
 # Every check id this script can emit. Used to reject typos in --ignore /

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-07
+
+First published release. It also contains everything listed under 0.1.0
+below, which was never published on its own.
+
 ### Added
 - GNU-style long options matching the Linux and macOS auditors: `--json`,
   `--no-report`, `--output FILE` / `--output=FILE` / `-o FILE`, `--ignore a,b`,
