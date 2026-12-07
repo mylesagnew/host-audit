@@ -158,7 +158,8 @@ limitations are listed in each platform's README.
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). `make help` lists the per-platform
-lint and test targets.
+lint and test targets. [MIGRATION.md](MIGRATION.md) records how the three
+repositories were merged and what is still open.
 
 ## Credits and license
 

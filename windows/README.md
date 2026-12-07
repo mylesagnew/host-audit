@@ -126,7 +126,7 @@ a CI gate. All validation happens before the audit starts. Lists work both as
 macOS auditors use, so one runbook covers all three: `--json`, `--no-report`,
 `--strict`, `-o FILE` / `--output FILE` / `--output=FILE`, `--ignore a,b`,
 `--fail-on a,b`, `--baseline FILE`, `--list-checks`, `-h`/`--help`. For example
-`.winserver-audit.ps1 --json --strict --no-report > audit.json`. Use one style
+`.\winserver-audit.ps1 --json --strict --no-report > audit.json`. Use one style
 per command line.
 
 | Environment variable | Purpose |
