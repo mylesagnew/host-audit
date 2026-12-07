@@ -137,7 +137,7 @@ jobs:
           $ErrorActionPreference = 'Continue'
           $exe = (Get-Process -Id $PID).Path
           $script = (Resolve-Path $env:S).Path
-          Set-Location (Join-Path $env:RUNNER_TEMP 'reportsout')
+          Set-Location (Join-Path $env:RUNNER_TEMP 'reports\out')
           # The same long options as the Linux and macOS auditors, under -File ...
           & $exe -NoProfile -ExecutionPolicy Bypass -File $script --json --no-report --ignore=rdp-port 2>$null | Set-Content -Encoding utf8 gnu.json
           if ($LASTEXITCODE -gt 1) { throw "--json crashed (rc=$LASTEXITCODE)" }

@@ -40,7 +40,7 @@ back to vps-audit's first commit; commit hashes differ from the originals.
 
 | Area | Result |
 |------|--------|
-| Linux, unprivileged, WSL Ubuntu 22.04 | Original v4.1.0 and merged script: identical check ids and order, identical results (CPU/memory excluded), identical summary and exit code, identical `--list-checks`; `--help` differs only in the schema path, the text report only in the repository URL. Usage errors exit `2`. |
+| Linux, unprivileged, WSL Ubuntu 22.04 | Original v4.1.0 and merged script: identical check ids and order, identical results (CPU/memory excluded) except `unattended-upgrades`, which v4.1.0 wrongly reported as `WARN` because of the `pipefail` race fixed here (the merged script reports `PASS`, matching the host config), identical summary and exit code, identical `--list-checks`; `--help` differs only in the schema path, the text report only in the repository URL. Usage errors exit `2`. |
 | Windows, Windows 11 / PowerShell 5.1 | Pester: 173 tests pass (155 existing + 18 new for long options). Live audit with `-File` and from a PowerShell prompt using GNU-style options. Script is ASCII-only. |
 | macOS | `bash -n` only (no Mac available). |
 | Workflows | All YAML parses; every action pinned by commit SHA; all relative Markdown links resolve. |

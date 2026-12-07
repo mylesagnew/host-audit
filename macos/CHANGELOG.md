@@ -16,6 +16,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Launch-item ad-hoc signature detection, the firewall remediation guard and
+  the Gatekeeper remediation check no longer pipe into `grep -q` under
+  `pipefail`, which can report a match as a failure when the writer gets
+  SIGPIPE (ShellCheck SC2337).
+
 - The "Running as" line no longer prints "root (root)"; under sudo it names
   the invoking user.
 

@@ -16,6 +16,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Releases are tagged `linux-vX.Y.Z`; earlier tags are kept with a `linux-`
   prefix and their releases remain on mylesagnew/vps-audit.
 
+### Fixed
+- `unattended-upgrades`, `intrusion-prevention` and `firewall` (ufw, firewalld,
+  nftables) no longer give false negatives under `set -o pipefail`: `cmd | grep -q`
+  could stop reading early, the writer died of SIGPIPE and the pipeline counted
+  as failed even though the pattern matched. On Ubuntu 22.04 `apt-config dump |
+  grep -q` lost this race every time, so enabled unattended upgrades were
+  reported as `WARN`. grep now reads a here-string instead (ShellCheck SC2337).
+
 ## [4.1.0] - 2026-12-02
 
 Correctness and hardening release. No JSON schema changes; a few invocations

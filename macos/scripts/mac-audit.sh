@@ -1183,7 +1183,7 @@ scan_launchd() {
             continue
         fi
         if out=$(codesign --verify --strict -- "$prog" 2>&1); then
-            if codesign -dv -- "$prog" 2>&1 | grep -q 'Signature=adhoc'; then
+            if grep -q 'Signature=adhoc' <<<"$(codesign -dv -- "$prog" 2>&1)"; then
                 adhoc=$((adhoc + 1))
                 list="$list $name(adhoc)"
             fi
@@ -1226,7 +1226,7 @@ remediation_blocker() {
             if [ -f "/Library/Managed Preferences/com.apple.security.firewall.plist" ]; then
                 echo "the firewall is managed by a configuration profile; change it in your MDM"
             elif [ "${REMOTE_LOGIN:-false}" = true ] \
-                && ! "$SOCKETFILTERFW" --getallowsigned 2>/dev/null | grep -q 'built-in signed software ENABLED'; then
+                && ! grep -q 'built-in signed software ENABLED' <<<"$("$SOCKETFILTERFW" --getallowsigned 2>/dev/null)"; then
                 # Without the built-in allowance the firewall would block sshd.
                 echo "Remote Login is on and built-in signed software is not auto-allowed; refusing to risk a lock-out"
             fi
@@ -1251,7 +1251,7 @@ fix_firewall() {
 
 fix_gatekeeper() {
     spctl --global-enable >/dev/null 2>&1 || spctl --master-enable >/dev/null 2>&1
-    spctl --status 2>/dev/null | grep -q 'assessments enabled' && return 0
+    grep -q 'assessments enabled' <<<"$(spctl --status 2>/dev/null)" && return 0
     echo "[remediation] Gatekeeper still disabled (newer macOS may require System Settings)" >&2
     return 1
 }

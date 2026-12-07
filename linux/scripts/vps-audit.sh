@@ -1453,7 +1453,7 @@ main() {
     if command -v dpkg-query >/dev/null 2>&1; then
         UU_INSTALLED=0 UU_ENABLED=0
         pkg_installed unattended-upgrades && UU_INSTALLED=1
-        apt-config dump 2>/dev/null | grep -qE '^APT::Periodic::Unattended-Upgrade "1"' && UU_ENABLED=1
+        grep -qE '^APT::Periodic::Unattended-Upgrade "1"' <<<"$(apt-config dump 2>/dev/null)" && UU_ENABLED=1
         report "$(eval_unattended "$UU_INSTALLED" "$UU_ENABLED")" "unattended-upgrades" "Unattended Upgrades" "installed=$UU_INSTALLED enabled=$UU_ENABLED"
     else
         check_security "unattended-upgrades" "Unattended Upgrades" "NA" "Non-Debian system - unattended-upgrades check does not apply"
@@ -1469,9 +1469,9 @@ main() {
         fi
     done
     if command -v docker >/dev/null 2>&1 && systemctl is-active --quiet docker 2>/dev/null; then
-        if docker ps -a --format '{{.Image}} {{.Names}}' 2>/dev/null | grep -qiE 'fail2ban|crowdsec'; then
+        if grep -qiE 'fail2ban|crowdsec' <<<"$(docker ps -a --format '{{.Image}} {{.Names}}' 2>/dev/null)"; then
             IPS_INSTALLED=1
-            docker ps --format '{{.Image}} {{.Names}}' 2>/dev/null | grep -qiE 'fail2ban|crowdsec' && IPS_ACTIVE=1
+            grep -qiE 'fail2ban|crowdsec' <<<"$(docker ps --format '{{.Image}} {{.Names}}' 2>/dev/null)" && IPS_ACTIVE=1
         fi
     fi
     report "$(eval_ips "$IPS_INSTALLED" "$IPS_ACTIVE")" "intrusion-prevention" "Intrusion Prevention" "installed=$IPS_INSTALLED active=$IPS_ACTIVE"
@@ -1743,20 +1743,20 @@ sshd_get() {
 # Firewall — verify it actually filters, not merely that a tool exists (#2).
 check_firewall_status() {
     if command -v ufw >/dev/null 2>&1; then
-        if ufw status 2>/dev/null | grep -qw "active"; then
+        if grep -qw "active" <<<"$(ufw status 2>/dev/null)"; then
             check_security "firewall" "Firewall Status (UFW)" "PASS" "UFW is active and enforcing rules"
         else
             check_security "firewall" "Firewall Status (UFW)" "FAIL" "UFW is installed but inactive - run 'ufw enable'"
         fi
     elif command -v firewall-cmd >/dev/null 2>&1; then
-        if firewall-cmd --state 2>/dev/null | grep -q "running"; then
+        if grep -q "running" <<<"$(firewall-cmd --state 2>/dev/null)"; then
             check_security "firewall" "Firewall Status (firewalld)" "PASS" "firewalld is running"
         else
             check_security "firewall" "Firewall Status (firewalld)" "FAIL" "firewalld is installed but not running"
         fi
     elif command -v nft >/dev/null 2>&1 && [ -n "$(nft list ruleset 2>/dev/null)" ]; then
-        if nft list ruleset 2>/dev/null | grep -qE 'hook[[:space:]]+input' \
-            && nft list ruleset 2>/dev/null | grep -qE 'policy[[:space:]]+drop|(drop|reject)$'; then
+        if grep -qE 'hook[[:space:]]+input' <<<"$(nft list ruleset 2>/dev/null)" \
+            && grep -qE 'policy[[:space:]]+drop|(drop|reject)$' <<<"$(nft list ruleset 2>/dev/null)"; then
             check_security "firewall" "Firewall Status (nftables)" "PASS" "nftables has an input chain with a drop/reject policy"
         else
             check_security "firewall" "Firewall Status (nftables)" "WARN" "nftables ruleset present but no restrictive input policy detected"
