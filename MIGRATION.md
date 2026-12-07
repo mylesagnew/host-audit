@@ -59,17 +59,23 @@ back to vps-audit's first commit; commit hashes differ from the originals.
 
 ## Still to do
 
-### To publish
+### Publishing
 
-1. Create `mylesagnew/host-audit` on GitHub, push `main` and the `linux-*`
-   tags, and create a protected `release` environment (required reviewers,
-   tag rule `*-v*`). Enable Dependabot and private vulnerability reporting.
-2. Let CI run on all three platforms and fix anything it finds.
-3. Cut the first releases. Each needs a version bump and changelog roll:
-   `linux-v4.1.1` (repository move only), `windows-v0.2.0` (long options,
-   Security Center antivirus detection), `macos-v0.1.1` (repository move and
-   the "Running as" fix). The READMEs already point at these tags.
-4. Archive the three old repositories (do not delete: vps-audit's release
+Done on 2026-12-07:
+
+- `mylesagnew/host-audit` created and made public (build-provenance
+  attestations are not available on user-owned private repositories).
+- CI green on all three platforms. The first run surfaced a real `pipefail`
+  false-negative in vps-audit 4.1.0 (ShellCheck SC2337), now fixed.
+- Released `linux-v4.1.1`, `windows-v0.2.0` and `macos-v0.1.1`; each
+  checksum and Sigstore attestation verified after download.
+
+Still open:
+
+1. Protect the `release` environment (required reviewers, tag rule `*-v*`).
+   The release workflow created it on first use with no protection rules.
+   Also enable private vulnerability reporting (SECURITY.md links to it).
+2. Archive the three old repositories (do not delete: vps-audit's release
    URLs and attestations must keep working), and point each README at
    host-audit.
 
