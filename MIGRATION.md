@@ -69,15 +69,15 @@ Done on 2026-12-07:
   false-negative in vps-audit 4.1.0 (ShellCheck SC2337), now fixed.
 - Released `linux-v4.1.1`, `windows-v0.2.0` and `macos-v0.1.1`; each
   checksum and Sigstore attestation verified after download.
+- vps-audit, winserver-audit and mac-audit archived (not deleted), each with
+  a "moved to host-audit" notice in its README. vps-audit's v4.1.0 release
+  still downloads, matches its checksum and verifies its attestation.
 
 Still open:
 
 1. Protect the `release` environment (required reviewers, tag rule `*-v*`).
    The release workflow created it on first use with no protection rules.
    Also enable private vulnerability reporting (SECURITY.md links to it).
-2. Archive the three old repositories (do not delete: vps-audit's release
-   URLs and attestations must keep working), and point each README at
-   host-audit.
 
 ### Windows
 
